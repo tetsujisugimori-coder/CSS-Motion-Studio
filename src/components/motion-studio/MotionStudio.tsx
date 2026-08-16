@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { MotionConfig, MotionPresetId } from '../../types';
 import { MOTION_PRESETS } from '../../data/motionPresets';
 import { MotionHero } from './MotionHero';
@@ -15,17 +15,19 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
   const [config, setConfig] = useState<MotionConfig>(
     MOTION_PRESETS[initialPresetId].defaultConfig
   );
-  const [isVisible, setIsVisible] = useState<boolean>(true);
-  const [animationKey, setAnimationKey] = useState<number>(0);
+  const [activePropertyTip, setActivePropertyTip] = useState<{
+    title: string;
+    target: string;
+    tip: string;
+  } | null>(null);
 
   const currentPresetDetail = MOTION_PRESETS[config.preset];
 
-  // プリセット切り替え時
+  // プリセット切り替え時（推奨デフォルト値に更新しつつ、現在のテーマは保持）
   const handleSelectPreset = (presetId: MotionPresetId) => {
     const preset = MOTION_PRESETS[presetId];
     setConfig({
       ...preset.defaultConfig,
-      // 現在の見た目テーマ設定は引き継ぎつつ、アニメーション値をプリセット推奨値に切り替え
       theme: config.theme,
       accentColor: preset.defaultConfig.accentColor,
       borderRadius: config.borderRadius,
@@ -33,26 +35,16 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
       borderWidth: config.borderWidth,
       backdropBlur: config.backdropBlur,
     });
-    setIsVisible(true);
-    setAnimationKey((prev) => prev + 1);
   };
 
   // 再生ボタン
   const handleReplay = () => {
-    setIsVisible(true);
-    setAnimationKey((prev) => prev + 1);
+    // Stage側で key トリガーまたは内部ハンドラが実行される
   };
 
   // リセットボタン（現在のプリセットの推奨値へ戻す）
   const handleReset = () => {
     setConfig(currentPresetDetail.defaultConfig);
-    setIsVisible(true);
-    setAnimationKey((prev) => prev + 1);
-  };
-
-  // 閉じるボタン
-  const handleClose = () => {
-    setIsVisible(false);
   };
 
   return (
@@ -68,18 +60,16 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 font-mono">
               2. ライブプレビュー (Live Stage)
             </h2>
-            <span className="text-[11px] text-indigo-300">実機挙動シミュレーション</span>
+            <span className="text-[11px] text-indigo-300 font-medium">出現・維持・退出サイクル</span>
           </div>
 
           <MotionPreviewStage
             config={config}
             currentPreset={currentPresetDetail}
-            isVisible={isVisible}
-            onClose={handleClose}
             onReplay={handleReplay}
             onReset={handleReset}
-            animationKey={animationKey}
             reducedMotion={reducedMotion}
+            activePropertyTip={activePropertyTip}
           />
         </div>
 
@@ -87,7 +77,7 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
         <div className="lg:col-span-6 xl:col-span-7 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 font-mono">
-              3. モーション & スタイル操作パネル
+              3. モーション & ライフサイクル操作パネル
             </h2>
             <span className="text-[11px] text-slate-400">リアルタイム調整</span>
           </div>
@@ -96,6 +86,7 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
             config={config}
             onConfigChange={setConfig}
             onSelectPreset={handleSelectPreset}
+            onActivePropertyChange={setActivePropertyTip}
           />
         </div>
       </div>

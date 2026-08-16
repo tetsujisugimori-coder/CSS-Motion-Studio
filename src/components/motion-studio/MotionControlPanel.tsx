@@ -3,12 +3,22 @@ import {
   MotionConfig,
   MotionPresetDetail,
   MotionPresetId,
+  ExitPresetId,
   TimingFunction,
   AnimationIterationCount,
   AnimationDirection,
   AnimationFillMode,
+  AccentColor,
+  ThemeType,
+  ShadowIntensity,
 } from '../../types';
-import { MOTION_PRESETS, TIMING_FUNCTION_EXPLANATIONS } from '../../data/motionPresets';
+import {
+  MOTION_PRESETS,
+  EXIT_PRESETS,
+  ACCENT_COLOR_DEFINITIONS,
+  TIMING_FUNCTION_EXPLANATIONS,
+  PROPERTY_GUIDE_MAP,
+} from '../../data/motionPresets';
 import { AccessibleSlider } from '../common/AccessibleSlider';
 import { HelpTooltip } from '../common/HelpTooltip';
 import { AiMotionAssistant } from './AiMotionAssistant';
@@ -28,26 +38,32 @@ import {
   Activity,
   Check,
   Bot,
+  ArrowRight,
+  LogOut,
+  Timer,
+  Info,
 } from 'lucide-react';
 
 interface MotionControlPanelProps {
   config: MotionConfig;
   onConfigChange: (newConfig: MotionConfig) => void;
   onSelectPreset: (presetId: MotionPresetId) => void;
+  onActivePropertyChange?: (info: { title: string; target: string; tip: string } | null) => void;
 }
 
 export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
   config,
   onConfigChange,
   onSelectPreset,
+  onActivePropertyChange,
 }) => {
-  const [activeTab, setActiveTab] = useState<'motion' | 'visual' | 'ai'>('motion');
+  const [activeTab, setActiveTab] = useState<'lifecycle' | 'visual' | 'advanced' | 'ai'>('lifecycle');
   const currentPresetDetail = MOTION_PRESETS[config.preset];
-  const defaults = currentPresetDetail.defaultConfig;
 
   // プリセット切替
   const handlePresetSelect = (id: MotionPresetId) => {
     onSelectPreset(id);
+    notifyPropertyHelp('preset');
   };
 
   const updateConfig = <K extends keyof MotionConfig>(key: K, value: MotionConfig[K]) => {
@@ -55,13 +71,16 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
       ...config,
       [key]: value,
     });
+    notifyPropertyHelp(key as string);
   };
 
-  const handleApplyGeneratedConfig = (partialConfig: Partial<MotionConfig>) => {
-    onConfigChange({
-      ...config,
-      ...partialConfig,
-    });
+  const notifyPropertyHelp = (key: string) => {
+    if (onActivePropertyChange && PROPERTY_GUIDE_MAP[key]) {
+      onActivePropertyChange(PROPERTY_GUIDE_MAP[key]);
+      setTimeout(() => {
+        onActivePropertyChange(null);
+      }, 4000);
+    }
   };
 
   const timingFunctionOptions: { value: TimingFunction; label: string; desc: string }[] = [
@@ -72,24 +91,39 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
     { value: 'linear', label: 'linear', desc: '等速（機械的な動き）' },
   ];
 
-  const iterationCountOptions: { value: AnimationIterationCount; label: string }[] = [
+  const iterationCountOptions: { value: AnimationIterationCount; label: string; isExperiment?: boolean }[] = [
     { value: '1', label: '1回（推奨）' },
-    { value: '2', label: '2回' },
-    { value: '3', label: '3回' },
-    { value: 'infinite', label: 'infinite（無限）' },
+    { value: '2', label: '2回', isExperiment: true },
+    { value: '3', label: '3回', isExperiment: true },
+    { value: 'infinite', label: 'infinite（無限）', isExperiment: true },
   ];
 
-  const directionOptions: { value: AnimationDirection; label: string; desc: string }[] = [
+  const directionOptions: { value: AnimationDirection; label: string; desc: string; isExperiment?: boolean }[] = [
     { value: 'normal', label: 'normal', desc: '通常順方向' },
-    { value: 'reverse', label: 'reverse', desc: '逆再生' },
-    { value: 'alternate', label: 'alternate', desc: '往復反転' },
+    { value: 'reverse', label: 'reverse', desc: '逆再生', isExperiment: true },
+    { value: 'alternate', label: 'alternate', desc: '往復反転', isExperiment: true },
   ];
 
-  const fillModeOptions: { value: AnimationFillMode; label: string; desc: string }[] = [
+  const fillModeOptions: { value: AnimationFillMode; label: string; desc: string; isCaution?: boolean }[] = [
     { value: 'forwards', label: 'forwards', desc: '終了時の100%状態を維持（推奨）' },
-    { value: 'none', label: 'none', desc: '終了後に開始前状態へ戻る' },
+    { value: 'none', label: 'none', desc: '終了後に開始前状態へ戻る', isCaution: true },
     { value: 'backwards', label: 'backwards', desc: '開始遅延中に0%状態を適用' },
     { value: 'both', label: 'both', desc: '前後両方のスタイルを適用' },
+  ];
+
+  const holdDurationOptions: { value: number; label: string; desc: string }[] = [
+    { value: 2000, label: '2秒 (短い)', desc: '簡単な通知・クイック操作' },
+    { value: 3000, label: '3秒 (推奨)', desc: '一般的なトースト通知の標準' },
+    { value: 5000, label: '5秒 (長め)', desc: 'メッセージがやや長い場合' },
+    { value: 8000, label: '8秒 (じっくり)', desc: '重要・慎重に読ませたい通知' },
+    { value: 0, label: '自動で閉じない', desc: '手動で✕を押すまで常時表示' },
+  ];
+
+  const exitPresetList: { id: ExitPresetId; label: string; desc: string }[] = [
+    { id: 'fadeOut', label: 'Fade Out', desc: 'その場で自然に消滅' },
+    { id: 'slideOutRight', label: 'Slide Out Right', desc: '右へ滑り抜けて消滅' },
+    { id: 'fadeDown', label: 'Fade Down', desc: '少し下に沈んで消滅' },
+    { id: 'scaleDown', label: 'Scale Down', desc: '奥へ小さくすぼんで消滅' },
   ];
 
   const presetList = [
@@ -99,20 +133,27 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
     { id: 'gentleShake' as MotionPresetId, name: 'Gentle Shake', jp: '注意を促す', icon: Activity },
   ];
 
+  const accentColors: AccentColor[] = ['indigo', 'emerald', 'blue', 'amber', 'rose', 'violet'];
+
   return (
     <div
       className="bg-[#111827] border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-6 shadow-xl"
       id="motion-control-panel"
     >
-      {/* プリセット選択 */}
+      {/* 1. 出現プリセット選択 */}
       <div>
-        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-3 font-mono">
-          1. Motion Presets（プリセット設計）
-        </label>
+        <div className="flex items-center justify-between mb-2.5">
+          <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono flex items-center gap-1.5">
+            <Zap className="w-3.5 h-3.5 text-indigo-400" />
+            <span>1. Enter Presets（出現プリセット設計）</span>
+          </label>
+          <span className="text-[10px] text-slate-400 font-mono">Step 1 of Lifecycle</span>
+        </div>
 
         <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="モーションプリセット">
           {presetList.map((item) => {
             const isSelected = config.preset === item.id;
+            const ItemIcon = item.icon;
             return (
               <button
                 key={item.id}
@@ -121,540 +162,642 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
                 role="radio"
                 aria-checked={isSelected}
                 onClick={() => handlePresetSelect(item.id)}
-                className={`p-3 rounded-lg border text-left transition-all cursor-pointer ${
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                   isSelected
-                    ? 'border-indigo-500 bg-indigo-500/10 ring-2 ring-indigo-500/20 shadow-md shadow-indigo-500/10'
-                    : 'border-slate-800 bg-slate-800/30 hover:border-slate-600 hover:bg-slate-800/60'
+                    ? 'border-indigo-500 bg-indigo-500/10 ring-2 ring-indigo-500/30 shadow-md shadow-indigo-500/15'
+                    : 'border-slate-800 bg-slate-800/40 hover:border-slate-700 hover:bg-slate-800/80'
                 }`}
               >
-                <span className={`block text-xs font-bold mb-1 ${isSelected ? 'text-indigo-300' : 'text-slate-200'}`}>
-                  {item.name}
-                </span>
-                <span className="block text-[10px] text-slate-400 leading-tight">
-                  {item.jp}
-                </span>
+                <div
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                    isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-700/60 text-slate-400'
+                  }`}
+                >
+                  <ItemIcon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className={`block text-xs font-bold ${isSelected ? 'text-indigo-300' : 'text-slate-200'}`}>
+                    {item.name}
+                  </span>
+                  <span className="block text-[10px] text-slate-400 leading-tight mt-0.5">
+                    {item.jp}
+                  </span>
+                </div>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* サブパネル切り替え（モーション設定 vs 見た目設定 vs AIアシスタント） */}
-      <div className="border-t border-slate-800 pt-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div className="flex items-center gap-1.5 p-1 bg-slate-900/80 rounded-lg border border-slate-800 flex-wrap">
-            <button
-              type="button"
-              id="tab-motion-settings"
-              onClick={() => setActiveTab('motion')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'motion'
-                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5" />
-              <span>モーション詳細設計</span>
-            </button>
-            <button
-              type="button"
-              id="tab-visual-settings"
-              onClick={() => setActiveTab('visual')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'visual'
-                  ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              <span>見た目設定</span>
-            </button>
-            <button
-              type="button"
-              id="tab-ai-settings"
-              onClick={() => setActiveTab('ai')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'ai'
-                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-sm shadow-indigo-600/30 font-bold'
-                  : 'text-indigo-300 hover:text-white bg-indigo-950/40 hover:bg-indigo-900/40 border border-indigo-500/30'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-300" />
-              <span>AI 生成・診断 (Gemini Flash Lite)</span>
-            </button>
-          </div>
+      {/* タブナビゲーション */}
+      <div className="flex border-b border-slate-800 gap-1 pb-1">
+        <button
+          type="button"
+          id="tab-btn-lifecycle"
+          onClick={() => setActiveTab('lifecycle')}
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer ${
+            activeTab === 'lifecycle'
+              ? 'text-indigo-400 border-b-2 border-indigo-400 bg-indigo-500/10'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          <span>ライフサイクル（出現・維持・退出）</span>
+        </button>
 
-          <span className="text-[10px] font-mono text-slate-500 hidden sm:inline uppercase tracking-wider">
-            {activeTab === 'motion'
-              ? 'TIMING & TRANSFORM'
-              : activeTab === 'visual'
-              ? 'DECOR & ELEVATION'
-              : 'GEMINI 3.5 FLASH LITE'}
-          </span>
-        </div>
+        <button
+          type="button"
+          id="tab-btn-visual"
+          onClick={() => setActiveTab('visual')}
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer ${
+            activeTab === 'visual'
+              ? 'text-indigo-400 border-b-2 border-indigo-400 bg-indigo-500/10'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+          }`}
+        >
+          <Palette className="w-3.5 h-3.5" />
+          <span>アクセント & 装飾</span>
+        </button>
 
-        {activeTab === 'ai' ? (
-          <AiMotionAssistant
-            config={config}
-            onApplyGeneratedConfig={handleApplyGeneratedConfig}
-            onSelectPreset={onSelectPreset}
-          />
-        ) : activeTab === 'motion' ? (
-          <div className="space-y-5" id="motion-detailed-settings-group">
-            {/* プリセット固有パラメータ */}
-            <div className="bg-slate-900/40 border border-slate-800/80 rounded-xl p-4 space-y-4">
-              <div className="flex items-center justify-between pb-1 border-b border-slate-800/60">
-                <span className="text-xs font-bold text-indigo-300 flex items-center gap-1.5 font-mono">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>{currentPresetDetail.name} 固有パラメータ</span>
+        <button
+          type="button"
+          id="tab-btn-advanced"
+          onClick={() => setActiveTab('advanced')}
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer ${
+            activeTab === 'advanced'
+              ? 'text-indigo-400 border-b-2 border-indigo-400 bg-indigo-500/10'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+          }`}
+        >
+          <Sliders className="w-3.5 h-3.5" />
+          <span>詳細CSSプロパティ</span>
+        </button>
+
+        <button
+          type="button"
+          id="tab-btn-ai"
+          onClick={() => setActiveTab('ai')}
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer ml-auto ${
+            activeTab === 'ai'
+              ? 'text-purple-400 border-b-2 border-purple-400 bg-purple-500/10'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+          <span>AI アシスタント</span>
+        </button>
+      </div>
+
+      {/* タブ 1: ライフサイクル（出現・維持・退出） */}
+      {activeTab === 'lifecycle' && (
+        <div className="space-y-6">
+          {/* 1. 出現 (Enter) パラメータ */}
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h4 className="text-xs font-bold text-emerald-400 flex items-center gap-1.5 font-mono uppercase">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                Phase 1: 出現アニメーション (Enter)
+              </h4>
+              <span className="text-[10px] text-slate-400">@keyframes {config.preset}</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <AccessibleSlider
+                id="control-duration"
+                label="出現時間 (duration)"
+                value={config.duration}
+                min={100}
+                max={1200}
+                step={20}
+                unit="ms"
+                onChange={(val) => updateConfig('duration', val)}
+                description="250ms〜400ms が自然で心地よい出現の目安"
+              />
+
+              <AccessibleSlider
+                id="control-delay"
+                label="開始遅延 (delay)"
+                value={config.delay}
+                min={0}
+                max={800}
+                step={20}
+                unit="ms"
+                onChange={(val) => updateConfig('delay', val)}
+                description="トリガーから動き始めるまでの待ち時間"
+              />
+            </div>
+
+            {/* イージング選択 */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-300">
+                  イージング (timing-function)
+                </label>
+                <span className="text-[10px] text-indigo-400 font-mono">
+                  {config.timingFunction}
                 </span>
-                <span className="text-[10px] text-slate-500 font-mono tracking-wider uppercase">Keyframe Specs</span>
               </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                {timingFunctionOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => updateConfig('timingFunction', opt.value)}
+                    className={`px-2.5 py-1.5 text-xs rounded-lg border text-left transition-all cursor-pointer ${
+                      config.timingFunction === opt.value
+                        ? 'bg-indigo-600/30 border-indigo-500 text-white font-semibold'
+                        : 'bg-slate-800/40 border-slate-700/50 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="font-mono text-[11px] block">{opt.label}</span>
+                    <span className="text-[9px] text-slate-400 block leading-tight">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
 
+            {/* プリセット固有パラメータ */}
+            <div className="pt-2 border-t border-slate-800">
               {config.preset === 'fadeUp' && (
-                <div className="space-y-4">
-                  <AccessibleSlider
-                    id="slider-translateY"
-                    label="上下の移動距離"
-                    cssProp="transform: translateY()"
-                    value={config.translateY}
-                    defaultValue={defaults.translateY}
-                    min={4}
-                    max={60}
-                    step={2}
-                    unit="px"
-                    onChange={(v) => updateConfig('translateY', v)}
-                    helpText="通知が下から浮き上がる初期オフセット距離。大きすぎると大げさになります。"
-                  />
-                  <AccessibleSlider
-                    id="slider-initialOpacity"
-                    label="開始時の透明度"
-                    cssProp="opacity (0%)"
-                    value={config.initialOpacity}
-                    defaultValue={defaults.initialOpacity}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(v) => updateConfig('initialOpacity', v)}
-                    helpText="出現前の透明度。通常は0（完全透明）から開始します。"
-                  />
-                </div>
+                <AccessibleSlider
+                  id="control-translate-y"
+                  label="垂直移動量 (translateY)"
+                  value={config.translateY}
+                  min={4}
+                  max={60}
+                  step={2}
+                  unit="px"
+                  onChange={(val) => updateConfig('translateY', val)}
+                  description="下から浮き上がる距離（12〜20px 推奨）"
+                />
               )}
 
               {config.preset === 'popIn' && (
-                <div className="space-y-4">
-                  <AccessibleSlider
-                    id="slider-initialScale"
-                    label="開始時の拡大率"
-                    cssProp="transform: scale()"
-                    value={config.initialScale}
-                    defaultValue={defaults.initialScale}
-                    min={0.5}
-                    max={1.5}
-                    step={0.02}
-                    onChange={(v) => updateConfig('initialScale', v)}
-                    helpText="拡大アニメーション開始時のサイズ。0.94付近だと控えめで上質なスナップ感になります。"
-                  />
-                  <AccessibleSlider
-                    id="slider-initialOpacity"
-                    label="開始時の透明度"
-                    cssProp="opacity (0%)"
-                    value={config.initialOpacity}
-                    defaultValue={defaults.initialOpacity}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(v) => updateConfig('initialOpacity', v)}
-                    helpText="出現前の透明度。"
-                  />
-                </div>
+                <AccessibleSlider
+                  id="control-initial-scale"
+                  label="初期縮小率 (scale)"
+                  value={config.initialScale}
+                  min={0.6}
+                  max={1.4}
+                  step={0.02}
+                  onChange={(val) => updateConfig('initialScale', val)}
+                  description="0.90〜0.95 付近がスナップ感のある推奨値"
+                />
               )}
 
               {config.preset === 'slideIn' && (
-                <div className="space-y-4">
-                  <AccessibleSlider
-                    id="slider-translateX"
-                    label="横の移動距離"
-                    cssProp="transform: translateX()"
-                    value={config.translateX}
-                    defaultValue={defaults.translateX}
-                    min={8}
-                    max={120}
-                    step={4}
-                    unit="px"
-                    onChange={(v) => updateConfig('translateX', v)}
-                    helpText="右端から滑り込む距離。距離が長すぎると画面外から飛び込む印象を与えます。"
-                  />
-                  <AccessibleSlider
-                    id="slider-initialOpacity"
-                    label="開始時の透明度"
-                    cssProp="opacity (0%)"
-                    value={config.initialOpacity}
-                    defaultValue={defaults.initialOpacity}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(v) => updateConfig('initialOpacity', v)}
-                    helpText="出現前の透明度。"
-                  />
-                </div>
+                <AccessibleSlider
+                  id="control-translate-x"
+                  label="水平移動量 (translateX)"
+                  value={config.translateX}
+                  min={8}
+                  max={100}
+                  step={4}
+                  unit="px"
+                  onChange={(val) => updateConfig('translateX', val)}
+                  description="右側から滑り込む距離（24〜40px 推奨）"
+                />
               )}
 
               {config.preset === 'gentleShake' && (
-                <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <AccessibleSlider
-                    id="slider-shakeDistance"
-                    label="横揺れ幅"
-                    cssProp="translateX offset"
+                    id="control-shake-distance"
+                    label="揺れ幅 (shakeDistance)"
                     value={config.shakeDistance}
-                    defaultValue={defaults.shakeDistance}
                     min={2}
                     max={16}
                     step={1}
                     unit="px"
-                    onChange={(v) => updateConfig('shakeDistance', v)}
-                    helpText="警告時に左右に揺れる最大振幅。"
+                    onChange={(val) => updateConfig('shakeDistance', val)}
+                    description="左右の振動幅（3〜6px 推奨）"
                   />
                   <AccessibleSlider
-                    id="slider-shakeRotate"
-                    label="回転角度"
-                    cssProp="rotate offset"
+                    id="control-shake-rotate"
+                    label="回転角度 (shakeRotate)"
                     value={config.shakeRotate}
-                    defaultValue={defaults.shakeRotate}
                     min={0.5}
-                    max={6}
+                    max={5}
                     step={0.5}
                     unit="deg"
-                    onChange={(v) => updateConfig('shakeRotate', v)}
-                    helpText="揺れのリアリティを出すための微細な傾き。"
-                  />
-                  <AccessibleSlider
-                    id="slider-initialOpacity"
-                    label="開始時の透明度"
-                    cssProp="opacity (0%)"
-                    value={config.initialOpacity}
-                    defaultValue={defaults.initialOpacity}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(v) => updateConfig('initialOpacity', v)}
-                    helpText="出現前の透明度。"
+                    onChange={(val) => updateConfig('shakeRotate', val)}
+                    description="わずかな傾き角度"
                   />
                 </div>
               )}
             </div>
+          </div>
 
-            {/* 共通アニメーション設定 */}
-            <div className="space-y-4">
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block font-mono">
-                Animation Settings（共通プロパティ）
+          {/* 2. 表示維持 (Hold / Display Duration) */}
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h4 className="text-xs font-bold text-sky-400 flex items-center gap-1.5 font-mono uppercase">
+                <span className="w-2 h-2 rounded-full bg-sky-400" />
+                Phase 2: 表示維持時間 (Display Duration / Hold)
+              </h4>
+              <span className="text-[10px] text-slate-400">進行バー連動</span>
+            </div>
+
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              ユーザーが通知メッセージを読むための滞在時間です。この時間の経過とともにカード下部の進行バーが減少し、完了後に退出アニメーションへ移行します。
+            </p>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {holdDurationOptions.map((opt) => {
+                const isSelected = config.holdDuration === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => updateConfig('holdDuration', opt.value)}
+                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-sky-600/20 border-sky-500 text-white ring-1 ring-sky-500/40'
+                        : 'bg-slate-800/40 border-slate-700/50 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className={`block text-xs font-bold ${isSelected ? 'text-sky-300' : 'text-slate-200'}`}>
+                      {opt.label}
+                    </span>
+                    <span className="block text-[10px] text-slate-400 mt-0.5 leading-tight">
+                      {opt.desc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. 退出 (Exit) パラメータ */}
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h4 className="text-xs font-bold text-rose-400 flex items-center gap-1.5 font-mono uppercase">
+                <span className="w-2 h-2 rounded-full bg-rose-400" />
+                Phase 3: 退出アニメーション (Exit)
+              </h4>
+              <span className="text-[10px] text-slate-400">閉じる/タイムアウト時</span>
+            </div>
+
+            {/* 退出プリセット */}
+            <div>
+              <label className="text-xs font-semibold text-slate-300 block mb-1.5">
+                退出スタイル (exitPreset)
               </label>
-
-              {/* duration & delay */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <AccessibleSlider
-                  id="slider-duration"
-                  label="duration (再生時間)"
-                  cssProp="animation-duration"
-                  value={config.duration}
-                  defaultValue={defaults.duration}
-                  min={100}
-                  max={2000}
-                  step={20}
-                  unit="ms"
-                  onChange={(v) => updateConfig('duration', v)}
-                  helpText="動き全体にかける時間。通知UIの目安は250〜450ms。"
-                />
-
-                <AccessibleSlider
-                  id="slider-delay"
-                  label="delay (開始遅延)"
-                  cssProp="animation-delay"
-                  value={config.delay}
-                  defaultValue={defaults.delay}
-                  min={0}
-                  max={1000}
-                  step={50}
-                  unit="ms"
-                  onChange={(v) => updateConfig('delay', v)}
-                  helpText="トリガーから動き始めるまでの遅延時間。"
-                />
-              </div>
-
-              {/* timing-function (イージング) */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <div className="flex items-center gap-1.5">
-                    <label className="text-slate-300 font-medium">timing-function <span className="text-slate-500">(加速・減速)</span></label>
-                  </div>
-                  <span className="text-[11px] text-indigo-400 font-mono">{config.timingFunction}</span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {timingFunctionOptions.map((opt) => (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {exitPresetList.map((item) => {
+                  const isSelected = config.exitPreset === item.id;
+                  return (
                     <button
-                      key={opt.value}
-                      id={`timing-btn-${opt.value}`}
+                      key={item.id}
                       type="button"
-                      onClick={() => updateConfig('timingFunction', opt.value)}
-                      className={`p-2 rounded-lg border text-left text-xs transition-all cursor-pointer ${
-                        config.timingFunction === opt.value
-                          ? 'bg-indigo-500/10 border-indigo-500 text-indigo-200 ring-1 ring-indigo-500/30 font-semibold'
-                          : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+                      onClick={() => updateConfig('exitPreset', item.id)}
+                      className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-rose-600/20 border-rose-500 text-white ring-1 ring-rose-500/40'
+                          : 'bg-slate-800/40 border-slate-700/50 text-slate-300 hover:bg-slate-800'
                       }`}
                     >
-                      <span className="font-mono text-xs block font-semibold">{opt.label}</span>
-                      <span className="text-[10px] text-slate-500 block leading-tight">{opt.desc}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* iteration-count & direction */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* iteration-count */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <label className="text-slate-300 font-medium">iteration-count <span className="text-slate-500">(回数)</span></label>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {iterationCountOptions.map((opt) => (
-                      <button
-                        key={opt.value}
-                        id={`iteration-btn-${opt.value}`}
-                        type="button"
-                        onClick={() => updateConfig('iterationCount', opt.value)}
-                        className={`px-2.5 py-1.5 rounded-lg border text-xs text-center transition-all cursor-pointer ${
-                          config.iterationCount === opt.value
-                            ? 'bg-indigo-500/10 border-indigo-500 text-indigo-200 font-semibold ring-1 ring-indigo-500/30'
-                            : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {config.iterationCount === 'infinite' && (
-                    <div className="p-2 bg-amber-950/40 border border-amber-800/40 rounded-lg text-[11px] text-amber-300 flex items-start gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-amber-400" />
-                      <span>
-                        <strong>注意：</strong>
-                        通知が常時動き続けると、ユーザーの集中を阻害するため実際のUIでは非推奨です。
+                      <span className={`block text-xs font-bold ${isSelected ? 'text-rose-300' : 'text-slate-200'}`}>
+                        {item.label}
                       </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* direction */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <label className="text-slate-300 font-medium">direction <span className="text-slate-500">(向き)</span></label>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {directionOptions.map((opt) => (
-                      <button
-                        key={opt.value}
-                        id={`direction-btn-${opt.value}`}
-                        type="button"
-                        onClick={() => updateConfig('direction', opt.value)}
-                        className={`px-2 py-1.5 rounded-lg border text-xs text-center transition-all cursor-pointer ${
-                          config.direction === opt.value
-                            ? 'bg-indigo-500/10 border-indigo-500 text-indigo-200 font-semibold ring-1 ring-indigo-500/30'
-                            : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[10px] text-slate-500">
-                    {directionOptions.find((d) => d.value === config.direction)?.desc}
-                  </p>
-                </div>
+                      <span className="block text-[10px] text-slate-400 mt-0.5 leading-tight">
+                        {item.desc}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
+            </div>
 
-              {/* fill-mode */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <label className="text-slate-300 font-medium">fill-mode <span className="text-slate-500">(終了後の状態)</span></label>
-                  <span className="text-[11px] text-indigo-400 font-mono">{config.fillMode}</span>
-                </div>
+            {/* 退出時間 */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <AccessibleSlider
+                id="control-exit-duration"
+                label="退出時間 (exit duration)"
+                value={config.exitDuration}
+                min={100}
+                max={600}
+                step={20}
+                unit="ms"
+                onChange={(val) => updateConfig('exitDuration', val)}
+                description="出現時間より少し短め（200〜300ms）が小気味よい退出になります"
+              />
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {fillModeOptions.map((opt) => (
+              <div>
+                <label className="text-xs font-semibold text-slate-300 block mb-1.5">
+                  退出イージング (exit timing)
+                </label>
+                <div className="flex gap-2">
+                  {(['ease-in', 'ease-out', 'ease-in-out'] as TimingFunction[]).map((tf) => (
                     <button
-                      key={opt.value}
-                      id={`fillmode-btn-${opt.value}`}
+                      key={tf}
                       type="button"
-                      onClick={() => updateConfig('fillMode', opt.value)}
-                      className={`p-2 rounded-lg border text-left text-xs transition-all cursor-pointer ${
-                        config.fillMode === opt.value
-                          ? 'border-indigo-500/50 bg-indigo-500/10 text-indigo-300 font-semibold ring-1 ring-indigo-500/30'
-                          : 'border-slate-700 bg-slate-800/50 text-slate-400 hover:text-slate-200'
+                      onClick={() => updateConfig('exitTimingFunction', tf)}
+                      className={`flex-1 py-1.5 text-xs font-mono rounded-lg border transition-all cursor-pointer ${
+                        config.exitTimingFunction === tf
+                          ? 'bg-rose-600/30 border-rose-500 text-white font-bold'
+                          : 'bg-slate-800/40 border-slate-700/50 text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      <span className="font-mono text-xs font-semibold block">{opt.label}</span>
-                      <span className="text-[10px] text-slate-500 block leading-tight">{opt.desc}</span>
+                      {tf}
                     </button>
                   ))}
                 </div>
               </div>
             </div>
           </div>
-        ) : (
-          /* 見た目設定（第一弾とのつながり） */
-          <div className="space-y-5" id="visual-settings-group">
-            <div className="p-3 bg-indigo-950/30 border border-indigo-500/30 rounded-xl text-xs text-indigo-200">
-              <span className="font-semibold block mb-0.5 font-mono text-[10px] tracking-wider uppercase text-indigo-400">
-                Vol.01 CSS Decor Lab Integration
+        </div>
+      )}
+
+      {/* タブ 2: アクセント & 装飾 (Visual Basics) */}
+      {activeTab === 'visual' && (
+        <div className="space-y-5">
+          {/* accentColor の選択 */}
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-white flex items-center gap-2">
+                <Palette className="w-4 h-4 text-indigo-400" />
+                <span>アクセントカラー (accentColor)</span>
+              </label>
+              <span className="text-[10px] font-mono text-indigo-300">
+                {ACCENT_COLOR_DEFINITIONS[config.accentColor]?.label}
               </span>
-              通知カードの「可読性」と「浮遊感」を担保するため、角丸（border-radius）、影（box-shadow）、ブラー（backdrop-filter）の視覚階層を整えます。
             </div>
 
-            {/* テーマ / 背景色 */}
-            <div className="space-y-2">
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block font-mono">
-                Visual Theme（背景テーマ）
+            {/* この値がどの部分に効くかの補足 */}
+            <div className="p-2.5 rounded-lg bg-indigo-950/40 border border-indigo-500/20 text-[11px] text-indigo-200/90 leading-relaxed">
+              💡 <strong>反映対象：</strong> アイコンの枠と背景、アクションボタン（元に戻す等）、滞在時間の進行バー、上部のアクセントボーダーライン、および生成CSSの <code>--accent-color</code> に適用されます。
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {accentColors.map((colKey) => {
+                const item = ACCENT_COLOR_DEFINITIONS[colKey];
+                const isSelected = config.accentColor === colKey;
+                return (
+                  <button
+                    key={colKey}
+                    type="button"
+                    onClick={() => updateConfig('accentColor', colKey)}
+                    className={`p-2.5 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                      isSelected
+                        ? 'border-indigo-400 bg-slate-800 ring-2 ring-indigo-500/30'
+                        : 'border-slate-800 bg-slate-800/40 hover:bg-slate-800/70 hover:border-slate-700'
+                    }`}
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full flex-shrink-0 shadow-sm"
+                      style={{ backgroundColor: item.hex }}
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-slate-200 block truncate">
+                        {item.label.split(' ')[0]}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* テーマと外観 */}
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-4">
+            <div>
+              <label className="text-xs font-bold text-slate-300 block mb-2">
+                カード背景テーマ (theme)
               </label>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                {[
-                  { id: 'slate', name: 'Slate Dark', color: 'bg-slate-800' },
-                  { id: 'light', name: 'Light Solid', color: 'bg-slate-100' },
-                  { id: 'midnight', name: 'Midnight', color: 'bg-slate-950' },
-                  { id: 'emerald', name: 'Forest Dark', color: 'bg-emerald-950' },
-                  { id: 'indigo', name: 'Deep Indigo', color: 'bg-indigo-950' },
-                ].map((t) => (
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {(
+                  [
+                    { id: 'slate', name: 'Dark Slate' },
+                    { id: 'light', name: 'Clean Light' },
+                    { id: 'midnight', name: 'Midnight' },
+                    { id: 'emerald', name: 'Deep Emerald' },
+                    { id: 'indigo', name: 'Deep Indigo' },
+                  ] as { id: ThemeType; name: string }[]
+                ).map((t) => (
                   <button
                     key={t.id}
                     type="button"
-                    id={`theme-btn-${t.id}`}
-                    onClick={() => updateConfig('theme', t.id as any)}
-                    className={`p-2 rounded-xl border text-center transition-all flex flex-col items-center gap-1.5 cursor-pointer ${
+                    onClick={() => updateConfig('theme', t.id)}
+                    className={`py-1.5 px-2 text-xs rounded-lg border text-center transition-all cursor-pointer ${
                       config.theme === t.id
-                        ? 'border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40 text-white'
-                        : 'border-slate-800 bg-slate-800/30 text-slate-400 hover:border-slate-700'
+                        ? 'bg-indigo-600 text-white font-semibold border-indigo-500'
+                        : 'bg-slate-800/40 border-slate-700 text-slate-300 hover:bg-slate-800'
                     }`}
                   >
-                    <div className={`w-5 h-5 rounded-full border border-white/20 ${t.color}`} />
-                    <span className="text-[11px] font-medium leading-tight text-slate-200">{t.name}</span>
+                    {t.name}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* アクセントカラー */}
-            <div className="space-y-2">
-              <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block font-mono">
-                Accent Color（ステータスカラー）
-              </label>
-              <div className="flex items-center gap-2 flex-wrap">
-                {[
-                  { id: 'emerald', name: '成功 (Emerald)', bg: 'bg-emerald-500' },
-                  { id: 'blue', name: '情報 (Sky Blue)', bg: 'bg-sky-500' },
-                  { id: 'amber', name: '警告 (Amber)', bg: 'bg-amber-500' },
-                  { id: 'rose', name: 'エラー (Rose)', bg: 'bg-rose-500' },
-                  { id: 'violet', name: '特別 (Violet)', bg: 'bg-indigo-500' },
-                ].map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    id={`accent-btn-${c.id}`}
-                    onClick={() => updateConfig('accentColor', c.id as any)}
-                    className={`px-3 py-1.5 rounded-lg border text-xs flex items-center gap-2 transition-all cursor-pointer ${
-                      config.accentColor === c.id
-                        ? 'border-indigo-500 bg-indigo-500/10 text-white ring-1 ring-indigo-500/40 font-semibold'
-                        : 'border-slate-800 bg-slate-800/30 text-slate-400 hover:border-slate-700'
-                    }`}
-                  >
-                    <span className={`w-2.5 h-2.5 rounded-full ${c.bg}`} />
-                    <span>{c.name}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 角丸と枠線 */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-800">
               <AccessibleSlider
-                id="slider-borderRadius"
-                label="角丸の丸み"
-                cssProp="border-radius"
+                id="control-border-radius"
+                label="角丸 (border-radius)"
                 value={config.borderRadius}
-                defaultValue={12}
                 min={0}
                 max={24}
                 step={2}
                 unit="px"
-                onChange={(v) => updateConfig('borderRadius', v)}
-                note="[Vol.01 補足] 角丸の大きさで通知の柔らかさと洗練度を制御します。"
+                onChange={(val) => updateConfig('borderRadius', val)}
+                description="10〜16px で現代的なカード形状になります"
               />
 
               <AccessibleSlider
-                id="slider-borderWidth"
-                label="枠線の太さ"
-                cssProp="border-width"
-                value={config.borderWidth}
-                defaultValue={1}
+                id="control-backdrop-blur"
+                label="背景ブラー (backdrop-filter)"
+                value={config.backdropBlur}
                 min={0}
-                max={2}
-                step={1}
+                max={16}
+                step={2}
                 unit="px"
-                onChange={(v) => updateConfig('borderWidth', v)}
-                note="[Vol.01 補足] 薄いボーダーで背景とのコントラストと境界を担保します。"
+                onChange={(val) => updateConfig('backdropBlur', val)}
+                description="ガラスのような質感（すりガラス効果）"
               />
             </div>
 
-            {/* 影の強さ & ブラー */}
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-2 font-mono">
-                  box-shadow（影の強さ・深度）
+                <label className="text-xs font-semibold text-slate-300 block mb-1.5">
+                  影の強度 (box-shadow)
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-                  {[
-                    { id: 'none', label: 'none' },
-                    { id: 'subtle', label: 'subtle' },
-                    { id: 'medium', label: 'medium' },
-                    { id: 'strong', label: 'strong' },
-                    { id: 'glow', label: 'glow' },
-                  ].map((s) => (
+                <div className="flex gap-1.5">
+                  {(['none', 'subtle', 'medium', 'strong', 'glow'] as ShadowIntensity[]).map((sh) => (
                     <button
-                      key={s.id}
+                      key={sh}
                       type="button"
-                      id={`shadow-btn-${s.id}`}
-                      onClick={() => updateConfig('shadowIntensity', s.id as any)}
-                      className={`px-2 py-1.5 rounded-lg border text-xs text-center transition-all cursor-pointer font-mono ${
-                        config.shadowIntensity === s.id
-                          ? 'bg-indigo-500/10 border-indigo-500 text-indigo-300 font-semibold ring-1 ring-indigo-500/40'
-                          : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:text-slate-200'
+                      onClick={() => updateConfig('shadowIntensity', sh)}
+                      className={`flex-1 py-1 text-[11px] font-mono rounded border transition-all cursor-pointer ${
+                        config.shadowIntensity === sh
+                          ? 'bg-indigo-600 border-indigo-500 text-white font-bold'
+                          : 'bg-slate-800/40 border-slate-700 text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      {s.label}
+                      {sh}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <AccessibleSlider
-                id="slider-backdropBlur"
-                label="すりガラス効果（ブラー）"
-                cssProp="backdrop-filter: blur()"
-                value={config.backdropBlur}
-                defaultValue={8}
-                min={0}
-                max={16}
-                step={2}
-                unit="px"
-                onChange={(v) => updateConfig('backdropBlur', v)}
-                note="[Vol.01 補足] 背景ブラーは控えめ（4〜10px）にし、通知文字の可読性を最優先します。"
-              />
+              <div>
+                <label className="text-xs font-semibold text-slate-300 block mb-1.5">
+                  境界線幅 (border-width)
+                </label>
+                <div className="flex gap-2">
+                  {[0, 1, 2].map((bw) => (
+                    <button
+                      key={bw}
+                      type="button"
+                      onClick={() => updateConfig('borderWidth', bw)}
+                      className={`flex-1 py-1 text-xs font-mono rounded border transition-all cursor-pointer ${
+                        config.borderWidth === bw
+                          ? 'bg-indigo-600 border-indigo-500 text-white font-bold'
+                          : 'bg-slate-800/40 border-slate-700 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {bw}px
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* タブ 3: 詳細CSSプロパティ（iteration, direction, fill-mode） */}
+      {activeTab === 'advanced' && (
+        <div className="space-y-5">
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h4 className="text-xs font-bold text-white flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-indigo-400" />
+                <span>高度なアニメーションプロパティ制御</span>
+              </h4>
+              <span className="text-[10px] text-slate-400 font-mono">Advanced Specs</span>
+            </div>
+
+            {/* iterationCount */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-300">
+                  繰り返し回数 (animation-iteration-count)
+                </label>
+                <span className="text-[10px] text-indigo-400 font-mono">{config.iterationCount}</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {iterationCountOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => updateConfig('iterationCount', opt.value)}
+                    className={`p-2 rounded-lg border text-center transition-all cursor-pointer ${
+                      config.iterationCount === opt.value
+                        ? 'bg-indigo-600/30 border-indigo-500 text-white font-bold'
+                        : 'bg-slate-800/40 border-slate-700/50 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <span className="text-xs block">{opt.label}</span>
+                    {opt.isExperiment && (
+                      <span className="text-[9px] text-amber-400 block mt-0.5">⚠️ 実験用</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              {config.iterationCount === 'infinite' && (
+                <div className="mt-2 p-2 rounded bg-amber-950/60 border border-amber-600/50 text-[11px] text-amber-200 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <span>
+                    <strong>[実験用・通常非推奨]:</strong> 通知が永久に点滅・移動し続けるため、ローディングスピナー等を除き通常UI通知では非推奨です。
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* direction */}
+            <div className="pt-2 border-t border-slate-800">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-300">
+                  再生方向 (animation-direction)
+                </label>
+                <span className="text-[10px] text-indigo-400 font-mono">{config.direction}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {directionOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => updateConfig('direction', opt.value)}
+                    className={`p-2 rounded-lg border text-center transition-all cursor-pointer ${
+                      config.direction === opt.value
+                        ? 'bg-indigo-600/30 border-indigo-500 text-white font-bold'
+                        : 'bg-slate-800/40 border-slate-700/50 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <span className="text-xs font-mono block">{opt.label}</span>
+                    <span className="text-[9px] text-slate-400 block mt-0.5">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+              {config.direction === 'reverse' && (
+                <div className="mt-2 p-2 rounded bg-amber-950/60 border border-amber-600/50 text-[11px] text-amber-200 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <span>
+                    <strong>[実験用]:</strong> 出現キーフレームが100%から0%へ逆再生され、最初から画面に居て消え去るような動きになります。
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* fillMode */}
+            <div className="pt-2 border-t border-slate-800">
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-300">
+                  確定スタイル保持 (animation-fill-mode)
+                </label>
+                <span className="text-[10px] text-indigo-400 font-mono">{config.fillMode}</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {fillModeOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => updateConfig('fillMode', opt.value)}
+                    className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                      config.fillMode === opt.value
+                        ? 'bg-indigo-600/30 border-indigo-500 text-white font-bold'
+                        : 'bg-slate-800/40 border-slate-700/50 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <span className="text-xs font-mono block">{opt.label}</span>
+                    <span className="text-[9px] text-slate-400 block mt-0.5 leading-tight">{opt.desc}</span>
+                  </button>
+                ))}
+              </div>
+              {config.fillMode === 'none' && (
+                <div className="mt-2 p-2 rounded bg-amber-950/60 border border-amber-600/50 text-[11px] text-amber-200 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                  <span>
+                    <strong>[通常非推奨]:</strong> アニメーション終了後に初期CSS（透明度0など）へ戻ってしまうため、通知がチラついて消える原因になります。<code>forwards</code> を強く推奨します。
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* タブ 4: AI アシスタント */}
+      {activeTab === 'ai' && (
+        <AiMotionAssistant
+          currentConfig={config}
+          onApplyGeneratedConfig={(newConfig) => {
+            onConfigChange(newConfig);
+            setActiveTab('lifecycle');
+          }}
+        />
+      )}
     </div>
   );
 };

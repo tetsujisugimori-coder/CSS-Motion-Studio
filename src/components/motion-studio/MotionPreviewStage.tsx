@@ -1,6 +1,12 @@
-import React, { useState } from 'react';
-import { MotionConfig, MotionPresetDetail } from '../../types';
-import { generateKeyframesCss, getShadowCssValue } from '../../utils/motionCssGenerator';
+import React, { useState, useEffect, useRef } from 'react';
+import { MotionConfig, MotionPresetDetail, AccentColor } from '../../types';
+import {
+  generateAllKeyframesCss,
+  getEnterKeyframeName,
+  getExitKeyframeName,
+  getShadowCssValue,
+} from '../../utils/motionCssGenerator';
+import { ACCENT_COLOR_DEFINITIONS } from '../../data/motionPresets';
 import {
   Play,
   RotateCcw,
@@ -8,230 +14,309 @@ import {
   CheckCircle,
   AlertCircle,
   Bell,
-  Sparkles,
-  Info,
-  ShieldCheck,
-  Save,
   ShoppingCart,
-  Send,
-  Trash2,
-  RefreshCw,
-  Zap,
+  Save,
   Check,
   Undo2,
-  ExternalLink,
+  Info,
+  Clock,
+  ArrowRight,
+  ShieldAlert,
 } from 'lucide-react';
 
 interface MotionPreviewStageProps {
   config: MotionConfig;
   currentPreset: MotionPresetDetail;
-  isVisible: boolean;
-  onClose: () => void;
   onReplay: () => void;
   onReset: () => void;
-  animationKey: number;
   reducedMotion: boolean;
+  activePropertyTip?: { title: string; target: string; tip: string } | null;
 }
+
+type NotificationType = 'success' | 'info' | 'warning' | 'error' | 'cart';
 
 interface NotificationState {
   title: string;
   message: string;
-  type: 'success' | 'info' | 'warning' | 'error' | 'cart';
+  type: NotificationType;
   actionLabel?: string;
 }
 
 export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
   config,
   currentPreset,
-  isVisible,
-  onClose,
   onReplay,
   onReset,
-  animationKey,
   reducedMotion,
+  activePropertyTip,
 }) => {
-  // カスタム通知内容の状態
+  // ライフサイクル状態: 'entering' | 'holding' | 'exiting' | 'dismissed'
+  const [lifecycle, setLifecycle] = useState<'entering' | 'holding' | 'exiting' | 'dismissed'>('entering');
+  const [cycleKey, setCycleKey] = useState<number>(0);
+
+  // 通知内容
   const [notification, setNotification] = useState<NotificationState>({
-    title: '保存が完了しました',
-    message: '変更内容を安全にクラウドへ保存しました。',
+    title: '変更を保存しました',
+    message: '新しいモーション設定がクラウドに反映されました。',
     type: 'success',
     actionLabel: '元に戻す',
   });
 
   const [activeFeedback, setActiveFeedback] = useState<string | null>(null);
-  const [localKey, setLocalKey] = useState<number>(0);
 
-  // 動的キーフレーム CSS 生成
-  const dynamicKeyframes = generateKeyframesCss(config);
+  // タイマー参照
+  const enterTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const exitTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // 通知を特定のタイプでトリガー
+  // タイマーのクリアヘルパー
+  const clearAllTimers = () => {
+    if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+  };
+
+  // ライフサイクルサイクルの開始（出現 → 維持 → 退出）
+  const startLifecycle = () => {
+    clearAllTimers();
+    setLifecycle('entering');
+
+    if (reducedMotion) {
+      // Reduced Motion の場合は即座または最短時間で Hold へ
+      enterTimerRef.current = setTimeout(() => {
+        setLifecycle('holding');
+        if (config.holdDuration > 0) {
+          holdTimerRef.current = setTimeout(() => {
+            triggerExit();
+          }, config.holdDuration);
+        }
+      }, 100);
+      return;
+    }
+
+    const enterTotalTime = config.delay + config.duration;
+
+    // 出現アニメーション完了後に Hold 状態へ移行
+    enterTimerRef.current = setTimeout(() => {
+      setLifecycle('holding');
+
+      // holdDuration が 0 より大きい場合、維持時間完了後に Exit アニメーションへ移行
+      if (config.holdDuration > 0) {
+        holdTimerRef.current = setTimeout(() => {
+          triggerExit();
+        }, config.holdDuration);
+      }
+    }, enterTotalTime);
+  };
+
+  // 退出アニメーションの発火
+  const triggerExit = () => {
+    if (lifecycle === 'exiting' || lifecycle === 'dismissed') return;
+
+    if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+
+    setLifecycle('exiting');
+
+    const exitDuration = reducedMotion ? 80 : config.exitDuration;
+
+    exitTimerRef.current = setTimeout(() => {
+      setLifecycle('dismissed');
+    }, exitDuration);
+  };
+
+  // 外部からの再生要求や設定変更時のトリガー
+  useEffect(() => {
+    startLifecycle();
+    return () => clearAllTimers();
+  }, [
+    cycleKey,
+    config.preset,
+    config.duration,
+    config.delay,
+    config.timingFunction,
+    config.iterationCount,
+    config.direction,
+    config.fillMode,
+    config.translateY,
+    config.initialScale,
+    config.translateX,
+    config.shakeDistance,
+    config.shakeRotate,
+    config.initialOpacity,
+    config.holdDuration,
+    config.exitPreset,
+    config.exitDuration,
+    config.exitTimingFunction,
+    config.accentColor,
+    config.theme,
+    reducedMotion,
+  ]);
+
+  // 手動リプレイ
+  const handleReplayClick = () => {
+    setCycleKey((prev) => prev + 1);
+    onReplay();
+    setActiveFeedback('最初から再生テストを開始しました（出現 → 維持 → 退出）');
+    setTimeout(() => setActiveFeedback(null), 2500);
+  };
+
+  // 通知トリガー（アプリ内ボタンから）
   const triggerNotification = (
-    type: 'success' | 'info' | 'warning' | 'error' | 'cart',
+    type: NotificationType,
     title: string,
     message: string,
     actionLabel?: string
   ) => {
     setNotification({ type, title, message, actionLabel });
-    setLocalKey((prev) => prev + 1);
-    onReplay();
-    setActiveFeedback(`「${title}」を発火しました`);
+    setCycleKey((prev) => prev + 1);
+    setActiveFeedback(`通知「${title}」を発火しました`);
     setTimeout(() => setActiveFeedback(null), 2500);
   };
 
-  // 通知カード内の「元に戻す」やアクションボタン押下時
+  // カード内アクションボタン押下
   const handleCardAction = () => {
     setActiveFeedback(`「${notification.actionLabel || 'アクション'}」を実行しました`);
     setTimeout(() => setActiveFeedback(null), 2500);
-    onClose();
+    triggerExit();
   };
 
-  // アクセントカラー＆通知タイプに応じたアイコンとカラースタイル
-  const getNotificationIconDetails = () => {
-    switch (notification.type) {
-      case 'warning':
-        return {
-          icon: AlertCircle,
-          iconColor: 'text-amber-400',
-          iconBg: 'bg-amber-500/20 ring-amber-500/30',
-        };
-      case 'error':
-        return {
-          icon: AlertCircle,
-          iconColor: 'text-rose-400',
-          iconBg: 'bg-rose-500/20 ring-rose-500/30',
-        };
-      case 'cart':
-        return {
-          icon: ShoppingCart,
-          iconColor: 'text-sky-400',
-          iconBg: 'bg-sky-500/20 ring-sky-500/30',
-        };
-      case 'info':
-        return {
-          icon: Bell,
-          iconColor: 'text-indigo-400',
-          iconBg: 'bg-indigo-500/20 ring-indigo-500/30',
-        };
-      case 'success':
-      default:
-        return {
-          icon: CheckCircle,
-          iconColor: 'text-emerald-400',
-          iconBg: 'bg-emerald-500/20 ring-emerald-500/30',
-        };
-    }
-  };
+  // アクセントカラーの定義取得
+  const accentDef = ACCENT_COLOR_DEFINITIONS[config.accentColor] || ACCENT_COLOR_DEFINITIONS.indigo;
 
-  const { icon: AccentIcon, iconColor, iconBg } = getNotificationIconDetails();
-
-  // テーマに応じた背景設定
-  const getThemeBackgroundStyle = () => {
+  // テーマスタイル
+  const getThemeStyle = () => {
     switch (config.theme) {
       case 'light':
         return {
-          backgroundColor: 'rgba(248, 250, 252, 0.94)',
-          color: '#0f172a',
+          backgroundColor: 'rgba(248, 250, 252, 0.96)',
+          textColor: '#0f172a',
           borderColor: 'rgba(203, 213, 225, 0.9)',
           titleColor: 'text-slate-900',
           bodyColor: 'text-slate-600',
-          cardInnerBg: 'bg-slate-100/80',
+          subtleBg: 'rgba(241, 245, 249, 0.8)',
         };
       case 'midnight':
         return {
-          backgroundColor: 'rgba(15, 23, 42, 0.94)',
-          color: '#f8fafc',
-          borderColor: 'rgba(51, 65, 85, 0.8)',
+          backgroundColor: 'rgba(15, 23, 42, 0.96)',
+          textColor: '#f8fafc',
+          borderColor: 'rgba(51, 65, 85, 0.85)',
           titleColor: 'text-white',
           bodyColor: 'text-slate-300',
-          cardInnerBg: 'bg-slate-800/40',
+          subtleBg: 'rgba(30, 41, 59, 0.5)',
         };
       case 'emerald':
         return {
-          backgroundColor: 'rgba(6, 44, 33, 0.92)',
-          color: '#f8fafc',
+          backgroundColor: 'rgba(6, 44, 33, 0.95)',
+          textColor: '#f8fafc',
           borderColor: 'rgba(16, 185, 129, 0.35)',
           titleColor: 'text-emerald-100',
           bodyColor: 'text-emerald-200/80',
-          cardInnerBg: 'bg-emerald-950/40',
+          subtleBg: 'rgba(6, 78, 59, 0.4)',
         };
       case 'indigo':
         return {
-          backgroundColor: 'rgba(30, 27, 75, 0.92)',
-          color: '#f8fafc',
+          backgroundColor: 'rgba(30, 27, 75, 0.95)',
+          textColor: '#f8fafc',
           borderColor: 'rgba(99, 102, 241, 0.4)',
           titleColor: 'text-indigo-100',
           bodyColor: 'text-indigo-200/80',
-          cardInnerBg: 'bg-indigo-950/40',
+          subtleBg: 'rgba(49, 46, 129, 0.4)',
         };
       case 'slate':
       default:
         return {
-          backgroundColor: 'rgba(30, 41, 59, 0.9)',
-          color: '#f8fafc',
+          backgroundColor: 'rgba(30, 41, 59, 0.92)',
+          textColor: '#f8fafc',
           borderColor: 'rgba(255, 255, 255, 0.14)',
           titleColor: 'text-white',
           bodyColor: 'text-slate-300',
-          cardInnerBg: 'bg-slate-800/40',
+          subtleBg: 'rgba(15, 23, 42, 0.5)',
         };
     }
   };
 
-  const themeStyle = getThemeBackgroundStyle();
-  const shadowCss = getShadowCssValue(config.shadowIntensity);
+  const themeStyle = getThemeStyle();
+  const shadowValue = getShadowCssValue(config.shadowIntensity);
+  const dynamicKeyframes = generateAllKeyframesCss(config);
 
-  // animation-name の決定
-  const animationName =
-    config.preset === 'fadeUp'
-      ? 'notifyFadeUp'
-      : config.preset === 'popIn'
-      ? 'notifyPopIn'
-      : config.preset === 'slideIn'
-      ? 'notifySlideIn'
-      : 'notifyGentleShake';
+  const enterKeyframeName = getEnterKeyframeName(config.preset);
+  const exitKeyframeName = getExitKeyframeName(config.exitPreset);
 
-  // インライン CSS アニメーション定義
-  const animationStyleString = reducedMotion
-    ? 'none'
-    : `${animationName} ${config.duration}ms ${config.timingFunction} ${config.delay}ms ${config.iterationCount} ${config.direction} ${config.fillMode}`;
+  // アニメーションスタイルの計算
+  let cardAnimationStyle: React.CSSProperties = {};
+  if (reducedMotion) {
+    if (lifecycle === 'entering') {
+      cardAnimationStyle = { animation: 'notifyEnterFadeUp 80ms ease-out 1 forwards' };
+    } else if (lifecycle === 'exiting') {
+      cardAnimationStyle = { animation: 'notifyExitFadeOut 80ms ease-in 1 forwards' };
+    }
+  } else {
+    if (lifecycle === 'entering') {
+      cardAnimationStyle = {
+        animation: `${enterKeyframeName} ${config.duration}ms ${config.timingFunction} ${config.delay}ms ${config.iterationCount} ${config.direction} ${config.fillMode}`,
+      };
+    } else if (lifecycle === 'exiting') {
+      cardAnimationStyle = {
+        animation: `${exitKeyframeName} ${config.exitDuration}ms ${config.exitTimingFunction} 0ms 1 normal forwards`,
+      };
+    }
+  }
+
+  // 通知タイプに応じたアイコン
+  const getNotificationIcon = () => {
+    switch (notification.type) {
+      case 'warning':
+        return AlertCircle;
+      case 'error':
+        return ShieldAlert;
+      case 'cart':
+        return ShoppingCart;
+      case 'info':
+        return Bell;
+      case 'success':
+      default:
+        return CheckCircle;
+    }
+  };
+
+  const NotificationIcon = getNotificationIcon();
 
   return (
     <div className="space-y-4" id="live-preview-area">
       {/* 動的 Keyframes を挿入 */}
       <style>{dynamicKeyframes}</style>
 
-      {/* プレビューステージ（アプリ画面風 Sleek Stage） */}
-      <div className="bg-[#1e293b] rounded-2xl border border-slate-700/50 relative overflow-hidden flex flex-col shadow-2xl">
+      {/* プレビューステージ */}
+      <div className="bg-[#182234] rounded-2xl border border-slate-700/60 relative overflow-hidden flex flex-col shadow-2xl">
         {/* 背景ドットマトリクスグラフィック */}
         <div
           className="absolute inset-0 opacity-10 pointer-events-none"
           style={{
-            backgroundImage: 'radial-gradient(#6366f1 1px, transparent 1px)',
-            backgroundSize: '20px 20px',
+            backgroundImage: `radial-gradient(${accentDef.hex} 1px, transparent 1px)`,
+            backgroundSize: '24px 24px',
           }}
         />
 
-        {/* アプリ画面の疑似ヘッダーバー */}
-        <div className="flex-none p-3.5 sm:p-4 border-b border-slate-700/50 flex justify-between items-center bg-[#1e293b]/70 backdrop-blur-sm z-30">
+        {/* 疑似ブラウザヘッダーバー */}
+        <div className="flex-none p-3.5 sm:p-4 border-b border-slate-700/60 flex justify-between items-center bg-[#1e293b]/80 backdrop-blur-md z-30">
           <div className="flex gap-2 items-center">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-            <span className="ml-2 text-[11px] font-mono text-slate-400 font-medium">
-              PREVIEW_STAGE.app
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+            <span className="ml-2 text-[11px] font-mono text-slate-300 font-medium">
+              NOTIFICATION_STAGE.preview
             </span>
           </div>
 
-          {/* プレビュー操作コントロール */}
+          {/* プレビュー操作ボタン */}
           <div className="flex items-center gap-2">
             <button
               type="button"
               id="replay-animation-btn"
-              onClick={() => {
-                setLocalKey((prev) => prev + 1);
-                onReplay();
-              }}
+              onClick={handleReplayClick}
               className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition-all shadow-md shadow-indigo-600/30 flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-400 active:scale-95 cursor-pointer"
-              title="アニメーションを最初から再生"
+              title="出現 → 維持 → 退出 の一連のライフサイクルを最初から再生"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>再生テスト</span>
@@ -241,8 +326,8 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
               type="button"
               id="reset-preset-btn"
               onClick={onReset}
-              className="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-slate-400 cursor-pointer"
-              title="推奨される初期設定へ戻す"
+              className="px-2.5 py-1.5 bg-slate-700/80 hover:bg-slate-600 text-white rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-slate-400 cursor-pointer"
+              title="初期推奨設定に戻す"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">リセット</span>
@@ -250,16 +335,59 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
           </div>
         </div>
 
-        {/* アプリ画面のメインコンテンツ（インタラクティブ操作可能な模擬アプリ） */}
+        {/* ライフサイクル進捗バー（学習者向けインジケーター） */}
+        <div className="bg-slate-900/90 border-b border-slate-800 px-4 py-2 flex items-center justify-between text-xs z-20">
+          <div className="flex items-center gap-3 font-mono text-[11px]">
+            <span className="text-slate-400">現在フェーズ:</span>
+            <span
+              className={`px-2 py-0.5 rounded font-bold uppercase transition-all ${
+                lifecycle === 'entering'
+                  ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40'
+                  : 'text-slate-500'
+              }`}
+            >
+              1. Enter ({config.duration}ms)
+            </span>
+            <span className="text-slate-600">→</span>
+            <span
+              className={`px-2 py-0.5 rounded font-bold uppercase transition-all ${
+                lifecycle === 'holding'
+                  ? 'bg-sky-500/20 text-sky-400 ring-1 ring-sky-500/40'
+                  : 'text-slate-500'
+              }`}
+            >
+              2. Hold ({config.holdDuration === 0 ? '手動' : `${config.holdDuration}ms`})
+            </span>
+            <span className="text-slate-600">→</span>
+            <span
+              className={`px-2 py-0.5 rounded font-bold uppercase transition-all ${
+                lifecycle === 'exiting'
+                  ? 'bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/40'
+                  : 'text-slate-500'
+              }`}
+            >
+              3. Exit ({config.exitDuration}ms)
+            </span>
+          </div>
+
+          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 font-mono">
+            <span
+              className="w-2 h-2 rounded-full inline-block"
+              style={{ backgroundColor: accentDef.hex }}
+            />
+            <span>Accent: {accentDef.label.split(' ')[0]}</span>
+          </div>
+        </div>
+
+        {/* メインステージ（通知が表示されるキャンバスエリア） */}
         <div className="relative min-h-[380px] p-5 sm:p-6 flex flex-col justify-between select-none">
-          {/* インタラクティブ・ダッシュボード要素 */}
-          <div className="space-y-4">
-            {/* 疑似アプリ内ツールバー＆アクションボタン */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+          {/* トリガー操作バー */}
+          <div className="space-y-3 z-10">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-900/80 border border-slate-800">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-white">アプリ内トリガー:</span>
+                <span className="text-xs font-bold text-white">通知発火テスト:</span>
                 <span className="text-[11px] text-slate-400">
-                  下のボタンを押して通知モーションをテスト
+                  クリックして様々な通知文脈で動きを確認
                 </span>
               </div>
 
@@ -271,15 +399,15 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                   onClick={() =>
                     triggerNotification(
                       'success',
-                      '保存が完了しました',
-                      '変更内容をクラウドへ正常に保存しました。',
+                      '変更を保存しました',
+                      '新しい設定がクラウド上に正常に保存されました。',
                       '元に戻す'
                     )
                   }
                   className="px-2.5 py-1 rounded-md bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-medium flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                 >
                   <Save className="w-3 h-3 text-emerald-400" />
-                  <span>保存</span>
+                  <span>保存 (Success)</span>
                 </button>
 
                 <button
@@ -289,8 +417,8 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                     triggerNotification(
                       'cart',
                       'カートに追加しました',
-                      'アイテム「CSS Motion Pro」がカートに入りました。',
-                      'カートを見る'
+                      '「CSS Motion Master Class」がカートに入りました。',
+                      '購入手続きへ'
                     )
                   }
                   className="px-2.5 py-1 rounded-md bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/40 text-xs font-medium flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
@@ -313,7 +441,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                   className="px-2.5 py-1 rounded-md bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/40 text-xs font-medium flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                 >
                   <AlertCircle className="w-3 h-3 text-amber-400" />
-                  <span>警告</span>
+                  <span>警告 (Warning)</span>
                 </button>
 
                 <button
@@ -323,144 +451,96 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                     triggerNotification(
                       'info',
                       '新着メッセージ',
-                      'チームメンバーからレビュー依頼が届きました。',
+                      'デザインチームからアニメーションのレビューが届きました。',
                       '確認する'
                     )
                   }
                   className="px-2.5 py-1 rounded-md bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 text-xs font-medium flex items-center gap-1 transition-all active:scale-95 cursor-pointer"
                 >
                   <Bell className="w-3 h-3 text-indigo-400" />
-                  <span>新着</span>
+                  <span>新着 (Info)</span>
                 </button>
               </div>
             </div>
 
-            {/* 模擬アプリのコンテンツカード群 */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3.5 bg-slate-800/50 rounded-xl border border-slate-700/40 space-y-2">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>タスク進捗</span>
-                  <span className="font-mono text-emerald-400 font-bold">85%</span>
-                </div>
-                <div className="w-full bg-slate-700/60 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-500 h-full w-[85%]" />
-                </div>
-                <button
-                  type="button"
-                  id="preview-task-complete-btn"
-                  onClick={() =>
-                    triggerNotification(
-                      'success',
-                      'タスクを完了しました',
-                      '「アニメーション設計」のステータスを更新しました。',
-                      '元に戻す'
-                    )
-                  }
-                  className="w-full mt-1 py-1 text-[11px] bg-slate-700/60 hover:bg-slate-700 text-slate-200 rounded transition-colors cursor-pointer text-center font-medium"
-                >
-                  タスクを完了する
-                </button>
-              </div>
-
-              <div className="p-3.5 bg-slate-800/50 rounded-xl border border-slate-700/40 space-y-2">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>ファイル同期</span>
-                  <span className="font-mono text-indigo-400 font-bold">Active</span>
-                </div>
-                <p className="text-[11px] text-slate-400">最終同期: たった今</p>
-                <button
-                  type="button"
-                  id="preview-sync-btn"
-                  onClick={() =>
-                    triggerNotification(
-                      'info',
-                      '手動同期を実行しました',
-                      'すべてのローカルファイルを最新に更新しました。'
-                    )
-                  }
-                  className="w-full mt-1 py-1 text-[11px] bg-slate-700/60 hover:bg-slate-700 text-slate-200 rounded transition-colors cursor-pointer text-center font-medium"
-                >
-                  今すぐ同期
-                </button>
-              </div>
-
-              <div className="p-3.5 bg-slate-800/50 rounded-xl border border-slate-700/40 space-y-2">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>セキュリティ</span>
-                  <span className="font-mono text-emerald-400 font-bold">良好</span>
-                </div>
-                <p className="text-[11px] text-slate-400">保護状態: 有効</p>
-                <button
-                  type="button"
-                  id="preview-scan-btn"
-                  onClick={() =>
-                    triggerNotification(
-                      'warning',
-                      'セキュリティスキャン完了',
-                      '脅威は検出されませんでした。'
-                    )
-                  }
-                  className="w-full mt-1 py-1 text-[11px] bg-slate-700/60 hover:bg-slate-700 text-slate-200 rounded transition-colors cursor-pointer text-center font-medium"
-                >
-                  スキャン実行
-                </button>
-              </div>
-            </div>
-
-            {/* フィードバックトースト通知（ボタン押下時の即時フィードバック） */}
+            {/* トースト即時フィードバック */}
             {activeFeedback && (
-              <div className="p-2 rounded-lg bg-indigo-950/80 border border-indigo-500/40 text-xs text-indigo-200 flex items-center gap-2 animate-fadeIn">
+              <div className="p-2 rounded-lg bg-indigo-950/80 border border-indigo-500/40 text-xs text-indigo-200 flex items-center gap-2 animate-fadeIn shadow-lg">
                 <Check className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
                 <span>{activeFeedback}</span>
               </div>
             )}
+
+            {/* パラメータ変更時のターゲット案内カード */}
+            {activePropertyTip && (
+              <div className="p-2.5 rounded-lg bg-slate-900/90 border border-indigo-500/30 text-xs text-slate-300 flex items-start gap-2 animate-fadeIn shadow-md">
+                <Info className="w-4 h-4 text-indigo-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-indigo-300">{activePropertyTip.title}:</span>
+                  <span className="text-slate-200 ml-1 font-medium">{activePropertyTip.target}</span>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{activePropertyTip.tip}</p>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* 右上付近に現れる通知カード（ライブステージの主役） */}
-          <div className="absolute top-20 right-5 z-20 max-w-[calc(100%-2.5rem)] sm:max-w-sm w-full">
-            {isVisible ? (
+          {/* 右上付近に現れる通知カード本体 */}
+          <div className="absolute top-24 right-5 z-20 max-w-[calc(100%-2.5rem)] sm:max-w-sm w-full">
+            {lifecycle !== 'dismissed' ? (
               <div
-                key={`${animationKey}-${localKey}`}
+                key={`${cycleKey}-${lifecycle}`}
                 id="live-notification-card"
                 className="relative transition-shadow duration-200"
                 style={{
-                  animation: animationStyleString,
+                  ...cardAnimationStyle,
                   borderRadius: `${config.borderRadius}px`,
                   backgroundColor: themeStyle.backgroundColor,
-                  color: themeStyle.color,
+                  color: themeStyle.textColor,
                   borderWidth: `${config.borderWidth}px`,
                   borderColor: themeStyle.borderColor,
-                  boxShadow: shadowCss,
+                  borderTop: `2.5px solid ${accentDef.hex}`, // 上部アクセントラインに accentColor を反映
+                  boxShadow: shadowValue,
                   backdropFilter: `blur(${config.backdropBlur}px)`,
                   WebkitBackdropFilter: `blur(${config.backdropBlur}px)`,
                   willChange: 'transform, opacity',
                 }}
               >
                 <div className="p-4 flex items-start gap-3.5">
-                  {/* アイコン */}
+                  {/* アイコン（accentColor に応じた背景と枠線） */}
                   <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center flex-none ring-1 ${iconBg}`}
+                    className="w-9 h-9 rounded-lg flex items-center justify-center flex-none ring-1 transition-all"
+                    style={{
+                      backgroundColor: accentDef.bgSubtle,
+                      borderColor: accentDef.borderSubtle,
+                      color: accentDef.hex,
+                    }}
                   >
-                    <AccentIcon className={`w-5 h-5 ${iconColor}`} />
+                    <NotificationIcon className="w-5 h-5" />
                   </div>
 
-                  {/* 通知メッセージ本文 */}
+                  {/* 通知本文 */}
                   <div className="flex-1 min-w-0 pr-1">
-                    <h4 className={`text-xs sm:text-sm font-bold leading-tight ${themeStyle.titleColor}`}>
-                      {notification.title}
-                    </h4>
+                    <div className="flex items-center justify-between gap-1">
+                      <h4 className={`text-xs sm:text-sm font-bold leading-tight ${themeStyle.titleColor}`}>
+                        {notification.title}
+                      </h4>
+                    </div>
+
                     <p className={`text-[11px] sm:text-xs mt-1 leading-relaxed ${themeStyle.bodyColor}`}>
                       {notification.message}
                     </p>
 
-                    {/* アクションボタン */}
+                    {/* アクションボタン（accentColor を背景に反映） */}
                     {notification.actionLabel && (
                       <div className="mt-2.5 flex items-center gap-2">
                         <button
                           type="button"
                           id="notification-card-action-btn"
                           onClick={handleCardAction}
-                          className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-all shadow-sm cursor-pointer flex items-center gap-1"
+                          style={{
+                            backgroundColor: accentDef.hex,
+                          }}
+                          className="px-2.5 py-1 rounded text-white text-[11px] font-semibold transition-all shadow-sm cursor-pointer flex items-center gap-1 hover:opacity-90 active:scale-95"
                         >
                           <Undo2 className="w-3 h-3" />
                           <span>{notification.actionLabel}</span>
@@ -469,29 +549,39 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                     )}
                   </div>
 
-                  {/* 閉じるボタン */}
+                  {/* 閉じるボタン（手動 Exit 発火） */}
                   <button
                     type="button"
                     id="close-notification-card-btn"
-                    onClick={onClose}
+                    onClick={triggerExit}
                     aria-label="通知を閉じる"
                     className="text-slate-400 hover:text-white p-1 rounded-md hover:bg-slate-700/40 transition-colors focus:outline-none focus:ring-1 focus:ring-indigo-400 flex-shrink-0 cursor-pointer"
-                    title="通知を閉じる"
+                    title="通知を閉じる（退出アニメーションを実行）"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                {/* タイムライン目安ライン */}
+                {/* 表示維持時間（Hold Duration）を表すプログレスバー */}
                 <div
-                  className="h-0.5 bg-indigo-500/40 rounded-b-full overflow-hidden"
-                  title={`表示時間: ${config.duration}ms`}
+                  className="h-1 bg-slate-700/40 rounded-b-full overflow-hidden relative"
+                  title={
+                    config.holdDuration > 0
+                      ? `表示維持時間: ${config.holdDuration}ms（完了後に退出）`
+                      : '自動で閉じない設定（手動のみ）'
+                  }
                 >
                   <div
-                    className="h-full bg-indigo-400"
+                    className="h-full transition-all"
                     style={{
+                      backgroundColor: accentDef.hex,
                       width: '100%',
-                      animation: `shrinkWidth ${config.duration}ms linear 1 forwards`,
+                      animation:
+                        lifecycle === 'holding' && config.holdDuration > 0 && !reducedMotion
+                          ? `notifyProgressBar ${config.holdDuration}ms linear 1 forwards`
+                          : config.holdDuration === 0
+                          ? '100%'
+                          : '100%',
                     }}
                   />
                 </div>
@@ -499,20 +589,20 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
             ) : (
               <div
                 id="notification-dismissed-hint"
-                className="border border-dashed border-slate-700/80 rounded-xl p-4 text-center bg-slate-900/80 backdrop-blur-sm"
+                className="border border-dashed border-slate-700/80 rounded-xl p-4 text-center bg-slate-900/80 backdrop-blur-sm space-y-2 animate-fadeIn"
               >
-                <p className="text-xs text-slate-400 mb-2">通知は閉じられました</p>
+                <div className="flex items-center justify-center gap-1.5 text-slate-400 text-xs">
+                  <Check className="w-4 h-4 text-emerald-400" />
+                  <span>通知は退出アニメーション完了後に消去されました</span>
+                </div>
                 <button
                   type="button"
                   id="restore-notification-btn"
-                  onClick={() => {
-                    setLocalKey((prev) => prev + 1);
-                    onReplay();
-                  }}
+                  onClick={handleReplayClick}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-lg shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  <span>「再生テスト」で再表示する</span>
+                  <span>もう一度再生する</span>
                 </button>
               </div>
             )}
@@ -524,30 +614,30 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
               <Info className="w-4 h-4 text-amber-400 flex-shrink-0" />
               <span>
                 <strong>prefers-reduced-motion が有効です：</strong>
-                急激な移動や揺れを停止し、アクセシビリティに配慮した静止表示になります。
+                急激な移動・拡大・揺れを停止し、アクセシビリティに配慮した静止・簡易フェード表示になります。
               </span>
             </div>
           )}
         </div>
 
-        {/* 画面下部：判断基準ポイントバー */}
-        <div className="flex-none p-3.5 bg-slate-900/60 border-t border-slate-700/50 z-10">
+        {/* 画面下部：学習ガイドフッター */}
+        <div className="flex-none p-3.5 bg-slate-900/80 border-t border-slate-700/60 z-10">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] text-slate-400">
             <div>
               <span className="text-indigo-400 font-bold font-mono mr-1">01</span>
-              可読性最優先
+              出現: 250〜400ms 推奨
             </div>
             <div>
               <span className="text-indigo-400 font-bold font-mono mr-1">02</span>
-              通常は短く静かに
+              維持: 読了時間を考慮
             </div>
             <div>
               <span className="text-indigo-400 font-bold font-mono mr-1">03</span>
-              警告は揺れで視線集中
+              退出: 出現より少し速く
             </div>
             <div>
               <span className="text-indigo-400 font-bold font-mono mr-1">04</span>
-              GPU最適化
+              GPU負荷軽減 (transform/opacity)
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { MotionPresetDetail } from '../../types';
-import { Sparkles, CheckCircle2, AlertTriangle, Lightbulb } from 'lucide-react';
+import { Sparkles, CheckCircle2, AlertTriangle, Lightbulb, ArrowRight } from 'lucide-react';
 
 interface MotionHeroProps {
   currentPreset: MotionPresetDetail;
@@ -13,26 +13,33 @@ export const MotionHero: React.FC<MotionHeroProps> = ({ currentPreset }) => {
         <div>
           <div className="flex items-center gap-2 mb-1.5">
             <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 font-mono">
-              EXHIBITION VOL.03
+              EXHIBIT 03
             </span>
-            <span className="text-xs text-slate-500 font-mono">CSS Motion Studio</span>
+            <span className="text-xs text-slate-400 font-mono">Notification Motion Lab</span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mb-1">
-            Notification Motion Lab
+            通知モーション設計ラボ
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
-            通知は内容だけでなく、現れ方によって緊急度や落ち着きの印象が変わります。この展示室では、パラメータを調整して「心地よい動き」の設計を体験できます。
+          <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
+            通知は内容だけでなく、「現れ方（Enter）」「読むための滞在（Hold）」「消え去り方（Exit）」のテンポによって、ユーザーが感じる緊急度や品位が大きく変化します。CSSアニメーションのパラメータを操作して、その相互関係を体感しながら学びます。
           </p>
         </div>
 
         <div className="lg:max-w-md">
           <div className="text-xs text-slate-300 leading-relaxed bg-[#1e293b]/70 p-3.5 rounded-xl border border-slate-700/50 backdrop-blur-sm">
-            <span className="font-bold text-indigo-300 font-mono uppercase text-[10px] tracking-wider block mb-1">
-              DESIGN PERSPECTIVE
-            </span>
-            <p className="text-slate-300 text-xs">
-              時間（duration）、速度変化（timing-function）、移動量（transform）の微細な調整がユーザー体験の品位を決定します。
-            </p>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="font-bold text-indigo-300 font-mono uppercase text-[10px] tracking-wider">
+                LIFECYCLE CONCEPT
+              </span>
+              <span className="text-[10px] text-slate-400">Vol.01 & 02 の知識を活用</span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] font-mono text-slate-300 py-1 bg-slate-900/60 px-2.5 rounded-lg border border-slate-800">
+              <span className="text-emerald-400 font-bold">1. 出現 (Enter)</span>
+              <ArrowRight className="w-3 h-3 text-slate-500" />
+              <span className="text-sky-400 font-bold">2. 維持 (Hold)</span>
+              <ArrowRight className="w-3 h-3 text-slate-500" />
+              <span className="text-rose-400 font-bold">3. 退出 (Exit)</span>
+            </div>
           </div>
         </div>
       </div>
@@ -51,11 +58,11 @@ export const MotionHero: React.FC<MotionHeroProps> = ({ currentPreset }) => {
             </h3>
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-mono text-slate-500 uppercase tracking-wider">Properties:</span>
+            <span className="text-[11px] font-mono text-slate-400 uppercase tracking-wider">使用プロパティ:</span>
             {currentPreset.propertiesUsed.map((prop) => (
               <span
                 key={prop}
-                className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800/90 text-indigo-300 border border-slate-700/80"
+                className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 border border-slate-700"
               >
                 {prop}
               </span>

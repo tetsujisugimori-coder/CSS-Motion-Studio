@@ -11,7 +11,7 @@ const PORT = 3000;
 
 app.use(express.json());
 
-// Lazy-initialize GoogleGenAI client with standard User-Agent header
+// Lazy-initialize GoogleGenAI client
 let aiClient: GoogleGenAI | null = null;
 function getGenAI(): GoogleGenAI {
   if (!aiClient) {
@@ -31,7 +31,7 @@ function getGenAI(): GoogleGenAI {
   return aiClient;
 }
 
-// Flash Lite model identifier as specified in guidelines
+// Flash Lite model identifier
 const MODEL_NAME = 'gemini-3.1-flash-lite';
 
 // API Health Check
@@ -52,27 +52,38 @@ app.post('/api/ai/generate-motion', async (req, res) => {
       return;
     }
 
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY が設定されていません。AI機能を利用するにはAPIキーの設定が必要です。',
+      });
+      return;
+    }
+
     const ai = getGenAI();
     const systemInstruction = `あなたはWebアニメーションとCSS設計のスペシャリストAIです。
-ユーザーの自然言語によるリクエスト（例：「心地よくふわっと現れる通知」「緊急停止を知らせる激しいアラート」「高級感のあるスローイン」）に基づいて、最適なCSSアニメーションパラメータと@keyframes、およびプロの設計アドバイスを生成してください。
+ユーザーの自然言語によるリクエスト（例：「心地よくふわっと現れる通知」「緊急停止を知らせる激しいアラート」「高級感のあるスローイン」）に基づいて、最適な通知カードのライフサイクル（出現 Enter → 表示維持 Hold → 退出 Exit）とCSSアニメーションパラメータ、およびプロの設計アドバイスを生成してください。
 使用モデル: Gemini Flash Lite (${MODEL_NAME})
 必ず指定されたJSONスキーマに従って日本語で回答してください。`;
 
     const userPrompt = `リクエスト: "${prompt}"
 ${currentPreset ? `現在のベースプリセット: ${currentPreset}` : ''}
 
-以下の通知カード用モーションパラメータを生成してください：
+以下の通知カード用モーションパラメータ（出現・維持・退出のライフサイクル）を生成してください：
 1. preset: 'fadeUp' | 'popIn' | 'slideIn' | 'gentleShake' のいずれか最も適したもの
-2. duration: 再生時間 (ms, 150〜1200)
-3. delay: 開始遅延 (ms, 0〜500)
+2. duration: 出現再生時間 (ms, 150〜800)
+3. delay: 開始遅延 (ms, 0〜400)
 4. timingFunction: 'ease' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'linear'
-5. translateY, translateX, initialScale, shakeDistance, shakeRotate の適切な値
+5. translateY (4〜60px), translateX (8〜100px), initialScale (0.6〜1.4), shakeDistance (2〜16px), shakeRotate (0.5〜5deg) の適切な値
 6. initialOpacity (0〜1)
-7. theme ('slate' | 'light' | 'midnight' | 'emerald' | 'indigo')
-8. accentColor ('emerald' | 'blue' | 'amber' | 'rose' | 'violet')
-9. title: モーションの名称
-10. explanation: 設計意図とUX上のメリットの説明 (2〜3文)
-11. customCss: 追加のカスタムCSSクラスやキーフレームコード`;
+7. holdDuration: 表示維持時間 (ms, 0:閉じない, 2000, 3000, 5000, 8000)
+8. exitPreset: 退出アニメーション ('fadeOut' | 'slideOutRight' | 'fadeDown' | 'scaleDown')
+9. exitDuration: 退出所要時間 (ms, 150〜500)
+10. exitTimingFunction: 'ease-in' | 'ease-out' | 'ease-in-out'
+11. theme: 'slate' | 'light' | 'midnight' | 'emerald' | 'indigo'
+12. accentColor: 'indigo' | 'emerald' | 'blue' | 'amber' | 'rose' | 'violet'
+13. title: モーションの日本語タイトル
+14. explanation: 設計意図とUX上のメリットの説明 (2〜3文)
+15. customCss: 追加のカスタムCSSスニペット`;
 
     const response = await ai.models.generateContent({
       model: MODEL_NAME,
@@ -84,7 +95,7 @@ ${currentPreset ? `現在のベースプリセット: ${currentPreset}` : ''}
           type: Type.OBJECT,
           properties: {
             title: { type: Type.STRING, description: 'モーションの日本語タイトル' },
-            preset: { type: Type.STRING, description: 'ベースプリセット (fadeUp/popIn/slideIn/gentleShake)' },
+            preset: { type: Type.STRING, description: '出現プリセット (fadeUp/popIn/slideIn/gentleShake)' },
             duration: { type: Type.NUMBER, description: 'duration in ms' },
             delay: { type: Type.NUMBER, description: 'delay in ms' },
             timingFunction: { type: Type.STRING, description: 'timing-function' },
@@ -94,10 +105,14 @@ ${currentPreset ? `現在のベースプリセット: ${currentPreset}` : ''}
             shakeDistance: { type: Type.NUMBER, description: 'shake distance in px' },
             shakeRotate: { type: Type.NUMBER, description: 'shake rotate in deg' },
             initialOpacity: { type: Type.NUMBER, description: 'initial opacity 0-1' },
-            theme: { type: Type.STRING, description: 'theme name' },
-            accentColor: { type: Type.STRING, description: 'accent color name' },
+            holdDuration: { type: Type.NUMBER, description: '表示維持時間 (ms, 0, 2000, 3000, 5000, 8000)' },
+            exitPreset: { type: Type.STRING, description: '退出プリセット (fadeOut/slideOutRight/fadeDown/scaleDown)' },
+            exitDuration: { type: Type.NUMBER, description: '退出所要時間 (ms)' },
+            exitTimingFunction: { type: Type.STRING, description: '退出イージング' },
+            theme: { type: Type.STRING, description: 'theme name (slate/light/midnight/emerald/indigo)' },
+            accentColor: { type: Type.STRING, description: 'accent color (indigo/emerald/blue/amber/rose/violet)' },
             borderRadius: { type: Type.NUMBER, description: 'border radius in px' },
-            shadowIntensity: { type: Type.STRING, description: 'shadow intensity' },
+            shadowIntensity: { type: Type.STRING, description: 'shadow intensity (none/subtle/medium/strong/glow)' },
             backdropBlur: { type: Type.NUMBER, description: 'backdrop blur in px' },
             explanation: { type: Type.STRING, description: 'UX意図と解説' },
             customCss: { type: Type.STRING, description: '生成されたCSSスニペット' },
@@ -130,10 +145,18 @@ ${currentPreset ? `現在のベースプリセット: ${currentPreset}` : ''}
 app.post('/api/ai/audit-motion', async (req, res) => {
   try {
     const { config } = req.body;
+
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY が設定されていません。AI診断を利用するにはAPIキーの設定が必要です。',
+      });
+      return;
+    }
+
     const ai = getGenAI();
 
     const systemInstruction = `あなたはWebアクセシビリティとCSSアニメーションパフォーマンスの診断エキスパートです。
-与えられたCSSアニメーション設定をGemini Flash Lite (${MODEL_NAME})で高速診断し、UX上の利点・注意点・アクセシビリティ（prefers-reduced-motion対応など）の改善提案を日本語で簡潔にアドバイスしてください。`;
+与えられたCSSアニメーション設定（出現・維持・退出のライフサイクル）をGemini Flash Lite (${MODEL_NAME})で高速診断し、UX上の利点・注意点・アクセシビリティ（prefers-reduced-motion対応など）の改善提案を日本語で簡潔にアドバイスしてください。`;
 
     const prompt = `現在のCSSモーション設定:
 ${JSON.stringify(config, null, 2)}
