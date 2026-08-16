@@ -1,0 +1,6 @@
+{
+  "name": "CSS-LAB — Web Styling & Motion Learning Studio",
+  "description": "通知カードの動きで学ぶCSSアニメーション設計（CSS Motion Studio）をはじめとするCSS学習実験室",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
