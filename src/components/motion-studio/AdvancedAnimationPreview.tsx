@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { MotionConfig } from '../../types';
 import {
   generateEnterKeyframesCss,
@@ -16,12 +16,7 @@ import {
   Sparkles,
   Info,
   Clock,
-  Layers,
-  ArrowRight,
-  ShieldAlert,
   Sliders,
-  Check,
-  AlertTriangle,
 } from 'lucide-react';
 
 interface AdvancedAnimationPreviewProps {
@@ -41,11 +36,43 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [status, setStatus] = useState<AnimationStatus>('idle');
   const [currentIteration, setCurrentIteration] = useState<number>(1);
-  const [runKey, setRunKey] = useState<number>(0);
   const [isResetting, setIsResetting] = useState<boolean>(false);
+  const [hasConfigChangedNotice, setHasConfigChangedNotice] = useState<boolean>(false);
 
-  // タイマー参照
-  const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // requestAnimationFrame の参照管理
+  const firstFrameRef = useRef<number | null>(null);
+  const secondFrameRef = useRef<number | null>(null);
+  const isMountedRef = useRef<boolean>(true);
+  const isFirstMountRef = useRef<boolean>(true);
+
+  // 設定変更の差分検知用
+  const prevConfigRef = useRef({
+    preset: config.preset,
+    duration: config.duration,
+    delay: config.delay,
+    timingFunction: config.timingFunction,
+    iterationCount: config.iterationCount,
+    direction: config.direction,
+    fillMode: config.fillMode,
+    translateY: config.translateY,
+    initialScale: config.initialScale,
+    translateX: config.translateX,
+    shakeDistance: config.shakeDistance,
+    shakeRotate: config.shakeRotate,
+    initialOpacity: config.initialOpacity,
+  });
+
+  // requestAnimationFrame の一括キャンセル
+  const cancelPendingFrames = useCallback(() => {
+    if (firstFrameRef.current !== null) {
+      cancelAnimationFrame(firstFrameRef.current);
+      firstFrameRef.current = null;
+    }
+    if (secondFrameRef.current !== null) {
+      cancelAnimationFrame(secondFrameRef.current);
+      secondFrameRef.current = null;
+    }
+  }, []);
 
   const accentDef = ACCENT_COLOR_DEFINITIONS[config.accentColor] || ACCENT_COLOR_DEFINITIONS.indigo;
   const enterKeyframeName = getEnterKeyframeName(config.preset);
@@ -58,22 +85,87 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
 
   const totalIterations = config.iterationCount === 'infinite' ? '∞' : config.iterationCount;
 
+  // 設定変更時の安全な停止＆待機状態（idle）へのリセット
+  useEffect(() => {
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+
+    const prev = prevConfigRef.current;
+    const isChanged =
+      prev.preset !== config.preset ||
+      prev.duration !== config.duration ||
+      prev.delay !== config.delay ||
+      prev.timingFunction !== config.timingFunction ||
+      prev.iterationCount !== config.iterationCount ||
+      prev.direction !== config.direction ||
+      prev.fillMode !== config.fillMode ||
+      prev.translateY !== config.translateY ||
+      prev.initialScale !== config.initialScale ||
+      prev.translateX !== config.translateX ||
+      prev.shakeDistance !== config.shakeDistance ||
+      prev.shakeRotate !== config.shakeRotate ||
+      prev.initialOpacity !== config.initialOpacity;
+
+    prevConfigRef.current = {
+      preset: config.preset,
+      duration: config.duration,
+      delay: config.delay,
+      timingFunction: config.timingFunction,
+      iterationCount: config.iterationCount,
+      direction: config.direction,
+      fillMode: config.fillMode,
+      translateY: config.translateY,
+      initialScale: config.initialScale,
+      translateX: config.translateX,
+      shakeDistance: config.shakeDistance,
+      shakeRotate: config.shakeRotate,
+      initialOpacity: config.initialOpacity,
+    };
+
+    if (isChanged) {
+      // 進行中の rAF をキャンセルし、自動再生せず安全に idle 状態へリセット
+      cancelPendingFrames();
+      setIsPlaying(false);
+      setIsResetting(false);
+      setStatus('idle');
+      setCurrentIteration(1);
+      setHasConfigChangedNotice(true);
+    }
+  }, [
+    config.preset,
+    config.duration,
+    config.delay,
+    config.timingFunction,
+    config.iterationCount,
+    config.direction,
+    config.fillMode,
+    config.translateY,
+    config.initialScale,
+    config.translateX,
+    config.shakeDistance,
+    config.shakeRotate,
+    config.initialOpacity,
+    cancelPendingFrames,
+  ]);
+
   // 再生開始
   const handlePlay = () => {
-    if (delayTimerRef.current) {
-      clearTimeout(delayTimerRef.current);
-      delayTimerRef.current = null;
-    }
+    cancelPendingFrames();
+    setHasConfigChangedNotice(false);
 
     // 一旦アニメーションを即時リセットしてから次のフレームで開始（DOM要素は維持）
     setIsResetting(true);
     setCurrentIteration(1);
 
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
+    firstFrameRef.current = requestAnimationFrame(() => {
+      firstFrameRef.current = null;
+      secondFrameRef.current = requestAnimationFrame(() => {
+        secondFrameRef.current = null;
+        if (!isMountedRef.current) return;
         setIsResetting(false);
         setIsPlaying(true);
-        setRunKey((prev) => prev + 1);
 
         if (config.delay > 0) {
           setStatus('delaying');
@@ -90,27 +182,24 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
 
   // 停止・通常CSSへリセット
   const handleStop = () => {
-    if (delayTimerRef.current) {
-      clearTimeout(delayTimerRef.current);
-      delayTimerRef.current = null;
-    }
+    cancelPendingFrames();
     setIsPlaying(false);
+    setIsResetting(false);
     setStatus('stopped');
     setCurrentIteration(1);
   };
 
   // 初期化・待機状態へ
   const handleResetToIdle = () => {
-    if (delayTimerRef.current) {
-      clearTimeout(delayTimerRef.current);
-      delayTimerRef.current = null;
-    }
+    cancelPendingFrames();
     setIsPlaying(false);
+    setIsResetting(false);
     setStatus('idle');
     setCurrentIteration(1);
+    setHasConfigChangedNotice(false);
   };
 
-  // 遅延のクイック変更（既存の config.delay を更新）
+  // 遅延のクイック変更（config.delay を更新）
   const handleQuickDelayChange = (delayVal: number) => {
     onConfigChange({
       ...config,
@@ -120,6 +209,7 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
 
   // Animation イベントハンドラ
   const handleAnimationStart = () => {
+    if (!isMountedRef.current) return;
     if (config.iterationCount === 'infinite') {
       setStatus('infinite');
     } else {
@@ -128,31 +218,33 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
   };
 
   const handleAnimationIteration = () => {
+    if (!isMountedRef.current) return;
     setCurrentIteration((prev) => prev + 1);
   };
 
   const handleAnimationEnd = () => {
+    if (!isMountedRef.current) return;
     // 要素を作り直さず、終了状態（forwards / none等）のまま finished へ
     setStatus('finished');
     setIsPlaying(false);
   };
 
   const handleAnimationCancel = () => {
+    if (!isMountedRef.current) return;
     setStatus('stopped');
     setIsPlaying(false);
   };
 
   // アンマウント時のクリーンアップ
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
-      if (delayTimerRef.current) {
-        clearTimeout(delayTimerRef.current);
-      }
+      isMountedRef.current = false;
+      cancelPendingFrames();
     };
-  }, []);
+  }, [cancelPendingFrames]);
 
-  // 実際のCSSアニメーションスタイルの組み立て
-  // アニメーション外の通常CSS（base style）を明示し、isPlaying 中または isPlaying直後の保持中に animation を適用
+  // アニメーション外の通常CSS（base style）
   const baseElementStyle: React.CSSProperties = {
     opacity: 1,
     transform: 'translate(0px, 0px) scale(1) rotate(0deg)',
@@ -267,6 +359,23 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
           <span>{statusBadge.label}</span>
         </div>
       </div>
+
+      {/* 設定変更時の案内通知 */}
+      {hasConfigChangedNotice && status === 'idle' && (
+        <div className="p-2.5 rounded-lg bg-indigo-950/60 border border-indigo-500/40 text-xs text-indigo-200 flex items-center justify-between gap-2 animate-fadeIn shadow-sm">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-3.5 h-3.5 text-indigo-400 flex-shrink-0" />
+            <span>設定を変更しました。再生ボタンを押すと新しい設定で先頭から再生されます。</span>
+          </div>
+          <button
+            type="button"
+            onClick={handlePlay}
+            className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap shadow-sm"
+          >
+            再生する
+          </button>
+        </div>
+      )}
 
       {/* prefers-reduced-motion 警告 */}
       {reducedMotion && (
