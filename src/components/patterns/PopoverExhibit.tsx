@@ -42,6 +42,7 @@ const ORIGIN_OPTIONS: { id: PopoverTransformOrigin; label: string }[] = [
 
 export const PopoverExhibit: React.FC<PopoverExhibitProps> = ({ reducedMotion }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isInstantReset, setIsInstantReset] = useState(false);
   const [config, setConfig] = useState<PopoverConfig>({
     duration: 200,
     timingFunction: 'ease-out',
@@ -57,7 +58,7 @@ export const PopoverExhibit: React.FC<PopoverExhibitProps> = ({ reducedMotion })
   // 自動再生およびタイマー管理用 Ref
   const rafId1Ref = useRef<number | null>(null);
   const rafId2Ref = useRef<number | null>(null);
-  const noticeTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cleanupTimers = () => {
     if (rafId1Ref.current !== null) {
@@ -69,7 +70,7 @@ export const PopoverExhibit: React.FC<PopoverExhibitProps> = ({ reducedMotion })
       rafId2Ref.current = null;
     }
     if (noticeTimerRef.current !== null) {
-      window.clearTimeout(noticeTimerRef.current);
+      clearTimeout(noticeTimerRef.current);
       noticeTimerRef.current = null;
     }
   };
@@ -112,18 +113,25 @@ export const PopoverExhibit: React.FC<PopoverExhibitProps> = ({ reducedMotion })
 
     if (reducedMotion) {
       setMotionSkippedNotice(true);
-      noticeTimerRef.current = window.setTimeout(() => {
+      noticeTimerRef.current = setTimeout(() => {
         setMotionSkippedNotice(false);
+        noticeTimerRef.current = null;
       }, 3500);
       return;
     }
 
     setMotionSkippedNotice(false);
-    // 確実に Closed -> Open のトランジションを発生させる
+    // 1. 一時的に transition を無効化して Closed 状態へ即時リセット
+    setIsInstantReset(true);
     setIsOpen(false);
+
+    // 2. ブラウザが Closed 状態を描画したのちに transition を戻して Open へ再生
     rafId1Ref.current = window.requestAnimationFrame(() => {
       rafId2Ref.current = window.requestAnimationFrame(() => {
+        setIsInstantReset(false);
         setIsOpen(true);
+        rafId1Ref.current = null;
+        rafId2Ref.current = null;
       });
     });
   };
@@ -186,7 +194,10 @@ export const PopoverExhibit: React.FC<PopoverExhibitProps> = ({ reducedMotion })
                 id="popover-trigger-btn"
                 aria-expanded={isOpen}
                 aria-haspopup="true"
-                onClick={() => setIsOpen(!isOpen)}
+                onClick={() => {
+                  setIsInstantReset(false);
+                  setIsOpen(!isOpen);
+                }}
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
                   isOpen
                     ? 'bg-indigo-600 text-white ring-2 ring-indigo-400 shadow-md shadow-indigo-600/30'
@@ -213,7 +224,9 @@ export const PopoverExhibit: React.FC<PopoverExhibitProps> = ({ reducedMotion })
                     ? 'scale(1)'
                     : `scale(${config.initialScale})`,
                   visibility: isOpen ? 'visible' : 'hidden',
-                  transition: reducedMotion
+                  transition: isInstantReset
+                    ? 'none'
+                    : reducedMotion
                     ? 'opacity 150ms ease-out'
                     : `opacity ${config.duration}ms ${config.timingFunction}, transform ${config.duration}ms ${config.timingFunction}, visibility ${config.duration}ms ${config.timingFunction}`,
                 }}
@@ -367,11 +380,11 @@ export const PopoverExhibit: React.FC<PopoverExhibitProps> = ({ reducedMotion })
                         {tf.desc}
                       </span>
                       {/* 速度変化の簡易バープレビュー */}
-                      <div className="h-1 w-full bg-slate-950/80 rounded-full overflow-hidden relative">
+                      <div className="h-1.5 w-full bg-slate-950/80 rounded-full overflow-hidden relative">
                         <div
-                          className="h-full w-2 rounded-full bg-indigo-400"
+                          className="absolute top-0 left-0 h-full w-2 rounded-full bg-indigo-400 easing-dot-indicator"
                           style={{
-                            animationName: 'easingDotSample',
+                            animationName: reducedMotion ? 'none' : 'easingDotSample',
                             animationDuration: '1.8s',
                             animationTimingFunction: tf.id,
                             animationIterationCount: 'infinite',

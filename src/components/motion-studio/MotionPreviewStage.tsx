@@ -22,6 +22,7 @@ import {
   Clock,
   ArrowRight,
   ShieldAlert,
+  LogOut,
 } from 'lucide-react';
 
 interface MotionPreviewStageProps {
@@ -31,6 +32,7 @@ interface MotionPreviewStageProps {
   onReset: () => void;
   reducedMotion: boolean;
   activePropertyTip?: { title: string; target: string; tip: string } | null;
+  exitPreviewRequestKey?: number;
 }
 
 type NotificationType = 'success' | 'info' | 'warning' | 'error' | 'cart';
@@ -49,9 +51,11 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
   onReset,
   reducedMotion,
   activePropertyTip,
+  exitPreviewRequestKey = 0,
 }) => {
   // ライフサイクル状態: 'entering' | 'holding' | 'exiting' | 'dismissed'
   const [lifecycle, setLifecycle] = useState<'entering' | 'holding' | 'exiting' | 'dismissed'>('entering');
+  const lifecycleRef = useRef<'entering' | 'holding' | 'exiting' | 'dismissed'>('entering');
   const [cycleKey, setCycleKey] = useState<number>(0);
 
   // 通知内容
@@ -64,30 +68,103 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
 
   const [activeFeedback, setActiveFeedback] = useState<string | null>(null);
 
-  // タイマー参照
-  const enterTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const exitTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // タイマー参照の一元管理
+  const enterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTestTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevExitPreviewKeyRef = useRef<number>(exitPreviewRequestKey);
 
-  // タイマーのクリアヘルパー
-  const clearAllTimers = () => {
-    if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
-    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
-    if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+  // ライフサイクルの状態更新ヘルパー（常に ref と state を同期）
+  const updateLifecycle = (next: 'entering' | 'holding' | 'exiting' | 'dismissed') => {
+    lifecycleRef.current = next;
+    setLifecycle(next);
+  };
+
+  // 全ライフサイクルタイマーのクリアヘルパー
+  const clearAllLifecycleTimers = () => {
+    if (enterTimerRef.current !== null) {
+      clearTimeout(enterTimerRef.current);
+      enterTimerRef.current = null;
+    }
+    if (holdTimerRef.current !== null) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    if (exitTimerRef.current !== null) {
+      clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    if (exitTestTimerRef.current !== null) {
+      clearTimeout(exitTestTimerRef.current);
+      exitTestTimerRef.current = null;
+    }
+  };
+
+  // フィードバックメッセージ表示ヘルパー（重複を防止し自動消去）
+  const showFeedback = (text: string) => {
+    if (feedbackTimerRef.current !== null) {
+      clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+    setActiveFeedback(text);
+    feedbackTimerRef.current = setTimeout(() => {
+      setActiveFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 2500);
+  };
+
+  // アンマウント時のクリーンアップ
+  useEffect(() => {
+    return () => {
+      clearAllLifecycleTimers();
+      if (feedbackTimerRef.current !== null) {
+        clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // 退出アニメーションの発火（常に最新の lifecycleRef を参照）
+  const triggerExit = () => {
+    if (lifecycleRef.current === 'exiting' || lifecycleRef.current === 'dismissed') {
+      return;
+    }
+
+    if (enterTimerRef.current !== null) {
+      clearTimeout(enterTimerRef.current);
+      enterTimerRef.current = null;
+    }
+    if (holdTimerRef.current !== null) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+
+    updateLifecycle('exiting');
+
+    const exitDuration = reducedMotion ? 80 : config.exitDuration;
+
+    exitTimerRef.current = setTimeout(() => {
+      updateLifecycle('dismissed');
+      exitTimerRef.current = null;
+    }, exitDuration);
   };
 
   // ライフサイクルサイクルの開始（出現 → 維持 → 退出）
   const startLifecycle = () => {
-    clearAllTimers();
-    setLifecycle('entering');
+    clearAllLifecycleTimers();
+    updateLifecycle('entering');
 
     if (reducedMotion) {
       // Reduced Motion の場合は即座または最短時間で Hold へ
       enterTimerRef.current = setTimeout(() => {
-        setLifecycle('holding');
+        updateLifecycle('holding');
+        enterTimerRef.current = null;
         if (config.holdDuration > 0) {
           holdTimerRef.current = setTimeout(() => {
             triggerExit();
+            holdTimerRef.current = null;
           }, config.holdDuration);
         }
       }, 100);
@@ -104,37 +181,45 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
 
     // 出現アニメーション完了後に Hold 状態へ移行
     enterTimerRef.current = setTimeout(() => {
-      setLifecycle('holding');
+      updateLifecycle('holding');
+      enterTimerRef.current = null;
 
       // holdDuration が 0 より大きい場合、維持時間完了後に Exit アニメーションへ移行
       if (config.holdDuration > 0) {
         holdTimerRef.current = setTimeout(() => {
           triggerExit();
+          holdTimerRef.current = null;
         }, config.holdDuration);
       }
     }, enterTotalTime);
   };
 
-  // 退出アニメーションの発火
-  const triggerExit = () => {
-    if (lifecycle === 'exiting' || lifecycle === 'dismissed') return;
+  // Phase 3 の「退出をテスト」要求を監視
+  useEffect(() => {
+    if (exitPreviewRequestKey > 0 && exitPreviewRequestKey !== prevExitPreviewKeyRef.current) {
+      prevExitPreviewKeyRef.current = exitPreviewRequestKey;
+      clearAllLifecycleTimers();
 
-    if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
-    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      // 通知を表示（holding）にしてから、250ms後に退出アニメーションを実行
+      updateLifecycle('holding');
+      showFeedback(`退出スタイル「${config.exitPreset}」(${config.exitDuration}ms) をテスト中...`);
 
-    setLifecycle('exiting');
+      exitTestTimerRef.current = setTimeout(() => {
+        updateLifecycle('exiting');
+        const exitDuration = reducedMotion ? 80 : config.exitDuration;
+        exitTimerRef.current = setTimeout(() => {
+          updateLifecycle('dismissed');
+          exitTimerRef.current = null;
+        }, exitDuration);
+        exitTestTimerRef.current = null;
+      }, 250);
+    }
+  }, [exitPreviewRequestKey, config.exitPreset, config.exitDuration, reducedMotion]);
 
-    const exitDuration = reducedMotion ? 80 : config.exitDuration;
-
-    exitTimerRef.current = setTimeout(() => {
-      setLifecycle('dismissed');
-    }, exitDuration);
-  };
-
-  // 外部からの再生要求や設定変更時のトリガー
+  // 設定変更または手動リプレイ時のトリガー
   useEffect(() => {
     startLifecycle();
-    return () => clearAllTimers();
+    return () => clearAllLifecycleTimers();
   }, [
     cycleKey,
     config.preset,
@@ -163,8 +248,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
   const handleReplayClick = () => {
     setCycleKey((prev) => prev + 1);
     onReplay();
-    setActiveFeedback('最初から再生テストを開始しました（出現 → 維持 → 退出）');
-    setTimeout(() => setActiveFeedback(null), 2500);
+    showFeedback('最初から再生テストを開始しました（出現 → 維持 → 退出）');
   };
 
   // 通知トリガー（アプリ内ボタンから）
@@ -176,14 +260,12 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
   ) => {
     setNotification({ type, title, message, actionLabel });
     setCycleKey((prev) => prev + 1);
-    setActiveFeedback(`通知「${title}」を発火しました`);
-    setTimeout(() => setActiveFeedback(null), 2500);
+    showFeedback(`通知「${title}」を発火しました`);
   };
 
   // カード内アクションボタン押下
   const handleCardAction = () => {
-    setActiveFeedback(`「${notification.actionLabel || 'アクション'}」を実行しました`);
-    setTimeout(() => setActiveFeedback(null), 2500);
+    showFeedback(`「${notification.actionLabel || 'アクション'}」を実行しました`);
     triggerExit();
   };
 
@@ -442,6 +524,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
               </div>
             </div>
           </div>
+
           {/* トリガー操作バー */}
           <div className="space-y-3 z-10">
             <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-900/80 border border-slate-800">
@@ -629,7 +712,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                   title={
                     config.holdDuration > 0
                       ? `表示維持時間: ${config.holdDuration}ms（完了後に退出）`
-                      : '自動で閉じない設定（手動のみ）'
+                      : '手動で閉じる設定（自動退出なし）'
                   }
                 >
                   <div

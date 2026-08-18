@@ -24,7 +24,7 @@ export type ShadowIntensity = 'none' | 'subtle' | 'medium' | 'strong' | 'glow';
 export interface MotionConfig {
   // 1. 出現アニメーション (Enter)
   preset: MotionPresetId;
-  duration: number; // ms (100 - 1200)
+  duration: number; // 通常UI: 100〜1200ms、やりすぎ比較: 最大1500ms
   delay: number; // ms (0 - 1000)
   timingFunction: TimingFunction;
   iterationCount: AnimationIterationCount;

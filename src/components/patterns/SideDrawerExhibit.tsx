@@ -11,7 +11,6 @@ import {
   Layers,
   HelpCircle,
   FileCode2,
-  Sparkles,
 } from 'lucide-react';
 
 interface SideDrawerExhibitProps {
@@ -34,6 +33,7 @@ const TIMING_OPTIONS: TimingOptionDetail[] = [
 
 export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMotion }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isInstantReset, setIsInstantReset] = useState(false);
   const [config, setConfig] = useState<DrawerConfig>({
     duration: 300,
     timingFunction: 'ease-out',
@@ -46,7 +46,7 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
   // 自動再生およびタイマー管理用 Ref
   const rafId1Ref = useRef<number | null>(null);
   const rafId2Ref = useRef<number | null>(null);
-  const noticeTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cleanupTimers = () => {
     if (rafId1Ref.current !== null) {
@@ -58,7 +58,7 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
       rafId2Ref.current = null;
     }
     if (noticeTimerRef.current !== null) {
-      window.clearTimeout(noticeTimerRef.current);
+      clearTimeout(noticeTimerRef.current);
       noticeTimerRef.current = null;
     }
   };
@@ -85,18 +85,25 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
 
     if (reducedMotion) {
       setMotionSkippedNotice(true);
-      noticeTimerRef.current = window.setTimeout(() => {
+      noticeTimerRef.current = setTimeout(() => {
         setMotionSkippedNotice(false);
+        noticeTimerRef.current = null;
       }, 3500);
       return;
     }
 
     setMotionSkippedNotice(false);
-    // 確実に Closed -> Open のトランジションを発生させる
+    // 1. 一時的に transition を無効化して Closed 位置へ即時リセット
+    setIsInstantReset(true);
     setIsOpen(false);
+
+    // 2. ブラウザが Closed 状態を描画したことを確認したのち、transition を戻して Open へ再生
     rafId1Ref.current = window.requestAnimationFrame(() => {
       rafId2Ref.current = window.requestAnimationFrame(() => {
+        setIsInstantReset(false);
         setIsOpen(true);
+        rafId1Ref.current = null;
+        rafId2Ref.current = null;
       });
     });
   };
@@ -153,7 +160,10 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
           id="open-drawer-btn"
           aria-expanded={isOpen}
           aria-controls="interactive-side-drawer"
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => {
+            setIsInstantReset(false);
+            setIsOpen(!isOpen);
+          }}
           className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
             isOpen
               ? 'bg-slate-700 text-slate-200 border border-slate-600'
@@ -211,7 +221,7 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
             style={{
               opacity: isOpen ? 1 : 0,
               visibility: isOpen ? 'visible' : 'hidden',
-              transition: reducedMotion
+              transition: isInstantReset || reducedMotion
                 ? 'none'
                 : `opacity ${config.duration}ms ${config.timingFunction}, visibility ${config.duration}ms ${config.timingFunction}`,
             }}
@@ -230,7 +240,9 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
               width: `${config.width}px`,
               maxWidth: '85%',
               transform: isOpen ? 'translateX(0)' : 'translateX(100%)',
-              transition: reducedMotion
+              transition: isInstantReset
+                ? 'none'
+                : reducedMotion
                 ? 'opacity 150ms ease-out'
                 : `transform ${config.duration}ms ${config.timingFunction}`,
               opacity: reducedMotion && !isOpen ? 0 : 1,
@@ -343,11 +355,11 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
                         {tf.desc}
                       </span>
                       {/* 速度変化の簡易バープレビュー */}
-                      <div className="h-1 w-full bg-slate-950/80 rounded-full overflow-hidden relative">
+                      <div className="h-1.5 w-full bg-slate-950/80 rounded-full overflow-hidden relative">
                         <div
-                          className="h-full w-2 rounded-full bg-sky-400"
+                          className="absolute top-0 left-0 h-full w-2 rounded-full bg-sky-400 easing-dot-indicator"
                           style={{
-                            animationName: 'easingDotSample',
+                            animationName: reducedMotion ? 'none' : 'easingDotSample',
                             animationDuration: '1.8s',
                             animationTimingFunction: tf.id,
                             animationIterationCount: 'infinite',

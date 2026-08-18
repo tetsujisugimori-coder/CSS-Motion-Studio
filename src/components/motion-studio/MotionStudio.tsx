@@ -16,6 +16,7 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
   const [config, setConfig] = useState<MotionConfig>(
     MOTION_PRESETS[initialPresetId].defaultConfig
   );
+  const [exitPreviewRequestKey, setExitPreviewRequestKey] = useState<number>(0);
   const [activePropertyTip, setActivePropertyTip] = useState<{
     title: string;
     target: string;
@@ -41,6 +42,11 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
   // 再生ボタン
   const handleReplay = () => {
     // Stage側で key トリガーまたは内部ハンドラが実行される
+  };
+
+  // 退出のみをプレビューするトリガー
+  const handleRequestExitPreview = () => {
+    setExitPreviewRequestKey((prev) => prev + 1);
   };
 
   // リセットボタン（現在のプリセットの推奨値へ戻す）
@@ -71,6 +77,7 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
             onReset={handleReset}
             reducedMotion={reducedMotion}
             activePropertyTip={activePropertyTip}
+            exitPreviewRequestKey={exitPreviewRequestKey}
           />
         </div>
 
@@ -88,6 +95,7 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
             onConfigChange={setConfig}
             onSelectPreset={handleSelectPreset}
             onActivePropertyChange={setActivePropertyTip}
+            onRequestExitPreview={handleRequestExitPreview}
           />
         </div>
       </div>

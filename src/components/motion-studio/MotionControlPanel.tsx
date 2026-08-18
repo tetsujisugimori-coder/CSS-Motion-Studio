@@ -52,6 +52,7 @@ interface MotionControlPanelProps {
   onConfigChange: (newConfig: MotionConfig) => void;
   onSelectPreset: (presetId: MotionPresetId) => void;
   onActivePropertyChange?: (info: { title: string; target: string; tip: string } | null) => void;
+  onRequestExitPreview?: () => void;
 }
 
 export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
@@ -59,6 +60,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
   onConfigChange,
   onSelectPreset,
   onActivePropertyChange,
+  onRequestExitPreview,
 }) => {
   const [activeTab, setActiveTab] = useState<'lifecycle' | 'visual' | 'advanced' | 'excessive' | 'ai'>('lifecycle');
   const [activeExcessiveId, setActiveExcessiveId] = useState<string | null>(null);
@@ -140,7 +142,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
     { value: 3000, label: '3秒 (推奨)', desc: '一般的なトースト通知の標準' },
     { value: 5000, label: '5秒 (長め)', desc: 'メッセージがやや長い場合' },
     { value: 8000, label: '8秒 (じっくり)', desc: '重要・慎重に読ませたい通知' },
-    { value: 0, label: '自動で閉じない', desc: '手動で✕を押すまで常時表示' },
+    { value: 0, label: '手動で閉じる', desc: '✕ボタンを押すまで常時維持（自動退出なし）' },
   ];
 
   const exitPresetList: { id: ExitPresetId; label: string; desc: string }[] = [
@@ -440,6 +442,20 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
               ユーザーが通知メッセージを読むための滞在時間です。この時間の経過とともにカード下部の進行バーが減少し、完了後に退出アニメーションへ移行します。
             </p>
 
+            {config.holdDuration === 0 && (
+              <div className="p-2 rounded-lg bg-sky-950/40 border border-sky-500/30 text-[11px] text-sky-300 flex items-center gap-2">
+                <Info className="w-3.5 h-3.5 text-sky-400 flex-shrink-0" />
+                <span>「手動で閉じる」が選択されています。通知カード右上の ✕ ボタン、または Phase 3 の「退出をテスト」で退出を実行できます。</span>
+              </div>
+            )}
+
+            {config.iterationCount === 'infinite' && (
+              <div className="p-2 rounded-lg bg-amber-950/40 border border-amber-500/30 text-[11px] text-amber-300 flex items-center gap-2">
+                <Info className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                <span>出現が「infinite（無限）」に設定されているため、自動で維持・退出へ進みません。カード右上の ✕ ボタン、または「退出をテスト」で退出を実行できます。</span>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {holdDurationOptions.map((opt) => {
                 const isSelected = config.holdDuration === opt.value;
@@ -468,12 +484,26 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
 
           {/* 3. 退出 (Exit) パラメータ */}
           <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800 flex-wrap gap-2">
               <h4 className="text-xs font-bold text-rose-400 flex items-center gap-1.5 font-mono uppercase">
                 <span className="w-2 h-2 rounded-full bg-rose-400" />
                 Phase 3: 退出アニメーション (Exit)
               </h4>
-              <span className="text-[10px] text-slate-400">閉じる/タイムアウト時</span>
+              <div className="flex items-center gap-2">
+                {onRequestExitPreview && (
+                  <button
+                    type="button"
+                    id="test-exit-animation-btn"
+                    onClick={onRequestExitPreview}
+                    className="px-2.5 py-1 bg-rose-600/30 hover:bg-rose-600/50 text-rose-200 border border-rose-500/40 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-all active:scale-95 shadow-sm"
+                    title="現在の退出アニメーションを単体でテスト再生"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>退出をテスト</span>
+                  </button>
+                )}
+                <span className="text-[10px] text-slate-400">閉じる/タイムアウト時</span>
+              </div>
             </div>
 
             {/* 退出プリセット */}

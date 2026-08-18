@@ -11,12 +11,18 @@
   }
 
   @keyframes easingDotSample {
-    0% {
-      transform: translateX(0);
+    from {
+      left: 0;
     }
-    100% {
-      transform: translateX(calc(100% - 8px));
+    to {
+      left: calc(100% - 0.5rem);
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .easing-dot-indicator {
+    animation: none !important;
   }
 }
 
