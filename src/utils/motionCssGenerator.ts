@@ -1,15 +1,84 @@
 import { MotionConfig, ExitPresetId } from '../types';
 import { ACCENT_COLOR_DEFINITIONS } from '../data/motionPresets';
 
+export type MotionKeyframeNamespace = 'public' | 'stage' | 'advanced';
+
+/**
+ * プリセットと名前空間に応じた出現用キーフレーム名を取得
+ */
+export function getEnterKeyframeName(
+  preset: MotionConfig['preset'],
+  namespace: MotionKeyframeNamespace = 'public'
+): string {
+  switch (preset) {
+    case 'fadeUp':
+      if (namespace === 'stage') return 'motionStageEnterFadeUp';
+      if (namespace === 'advanced') return 'advancedPreviewEnterFadeUp';
+      return 'notifyEnterFadeUp';
+    case 'popIn':
+      if (namespace === 'stage') return 'motionStageEnterPopIn';
+      if (namespace === 'advanced') return 'advancedPreviewEnterPopIn';
+      return 'notifyEnterPopIn';
+    case 'slideIn':
+      if (namespace === 'stage') return 'motionStageEnterSlideIn';
+      if (namespace === 'advanced') return 'advancedPreviewEnterSlideIn';
+      return 'notifyEnterSlideIn';
+    case 'gentleShake':
+      if (namespace === 'stage') return 'motionStageEnterGentleShake';
+      if (namespace === 'advanced') return 'advancedPreviewEnterGentleShake';
+      return 'notifyEnterGentleShake';
+  }
+}
+
+/**
+ * 退出プリセットと名前空間に応じた退出用キーフレーム名を取得
+ */
+export function getExitKeyframeName(
+  exitPreset: ExitPresetId,
+  namespace: MotionKeyframeNamespace = 'public'
+): string {
+  switch (exitPreset) {
+    case 'fadeOut':
+      if (namespace === 'stage') return 'motionStageExitFadeOut';
+      if (namespace === 'advanced') return 'advancedPreviewExitFadeOut';
+      return 'notifyExitFadeOut';
+    case 'slideOutRight':
+      if (namespace === 'stage') return 'motionStageExitSlideOutRight';
+      if (namespace === 'advanced') return 'advancedPreviewExitSlideOutRight';
+      return 'notifyExitSlideOutRight';
+    case 'fadeDown':
+      if (namespace === 'stage') return 'motionStageExitFadeDown';
+      if (namespace === 'advanced') return 'advancedPreviewExitFadeDown';
+      return 'notifyExitFadeDown';
+    case 'scaleDown':
+      if (namespace === 'stage') return 'motionStageExitScaleDown';
+      if (namespace === 'advanced') return 'advancedPreviewExitScaleDown';
+      return 'notifyExitScaleDown';
+  }
+}
+
+/**
+ * プログレスバー用キーフレーム名を取得
+ */
+export function getProgressBarKeyframeName(namespace: MotionKeyframeNamespace = 'public'): string {
+  if (namespace === 'stage') return 'motionStageProgressBar';
+  if (namespace === 'advanced') return 'advancedProgressBar';
+  return 'notifyProgressBar';
+}
+
 /**
  * 出現アニメーション用の @keyframes CSS を生成
  */
-export function generateEnterKeyframesCss(config: MotionConfig): string {
+export function generateEnterKeyframesCss(
+  config: MotionConfig,
+  namespace: MotionKeyframeNamespace = 'public'
+): string {
   const { preset, translateY, initialScale, translateX, shakeDistance, shakeRotate, initialOpacity } = config;
+  const keyframeName = getEnterKeyframeName(preset, namespace);
 
   switch (preset) {
     case 'fadeUp':
-      return `@keyframes notifyEnterFadeUp {
+      return `@keyframes ${keyframeName} {
   0% {
     opacity: ${initialOpacity};
     transform: translateY(${translateY}px);
@@ -21,7 +90,7 @@ export function generateEnterKeyframesCss(config: MotionConfig): string {
 }`;
 
     case 'popIn':
-      return `@keyframes notifyEnterPopIn {
+      return `@keyframes ${keyframeName} {
   0% {
     opacity: ${initialOpacity};
     transform: scale(${initialScale});
@@ -33,7 +102,7 @@ export function generateEnterKeyframesCss(config: MotionConfig): string {
 }`;
 
     case 'slideIn':
-      return `@keyframes notifyEnterSlideIn {
+      return `@keyframes ${keyframeName} {
   0% {
     opacity: ${initialOpacity};
     transform: translateX(${translateX}px);
@@ -45,7 +114,7 @@ export function generateEnterKeyframesCss(config: MotionConfig): string {
 }`;
 
     case 'gentleShake':
-      return `@keyframes notifyEnterGentleShake {
+      return `@keyframes ${keyframeName} {
   0% {
     opacity: ${initialOpacity};
     transform: translateX(0) rotate(0deg);
@@ -74,10 +143,15 @@ export function generateEnterKeyframesCss(config: MotionConfig): string {
 /**
  * 退出アニメーション用の @keyframes CSS を生成
  */
-export function generateExitKeyframesCss(exitPreset: ExitPresetId): string {
+export function generateExitKeyframesCss(
+  exitPreset: ExitPresetId,
+  namespace: MotionKeyframeNamespace = 'public'
+): string {
+  const keyframeName = getExitKeyframeName(exitPreset, namespace);
+
   switch (exitPreset) {
     case 'fadeOut':
-      return `@keyframes notifyExitFadeOut {
+      return `@keyframes ${keyframeName} {
   0% {
     opacity: 1;
     transform: translateY(0);
@@ -89,7 +163,7 @@ export function generateExitKeyframesCss(exitPreset: ExitPresetId): string {
 }`;
 
     case 'slideOutRight':
-      return `@keyframes notifyExitSlideOutRight {
+      return `@keyframes ${keyframeName} {
   0% {
     opacity: 1;
     transform: translateX(0);
@@ -101,7 +175,7 @@ export function generateExitKeyframesCss(exitPreset: ExitPresetId): string {
 }`;
 
     case 'fadeDown':
-      return `@keyframes notifyExitFadeDown {
+      return `@keyframes ${keyframeName} {
   0% {
     opacity: 1;
     transform: translateY(0);
@@ -113,7 +187,7 @@ export function generateExitKeyframesCss(exitPreset: ExitPresetId): string {
 }`;
 
     case 'scaleDown':
-      return `@keyframes notifyExitScaleDown {
+      return `@keyframes ${keyframeName} {
   0% {
     opacity: 1;
     transform: scale(1);
@@ -129,11 +203,15 @@ export function generateExitKeyframesCss(exitPreset: ExitPresetId): string {
 /**
  * 出現・維持・退出の全動的 Keyframes CSS
  */
-export function generateAllKeyframesCss(config: MotionConfig): string {
-  const enterKeyframes = generateEnterKeyframesCss(config);
-  const exitKeyframes = generateExitKeyframesCss(config.exitPreset);
+export function generateAllKeyframesCss(
+  config: MotionConfig,
+  namespace: MotionKeyframeNamespace = 'public'
+): string {
+  const enterKeyframes = generateEnterKeyframesCss(config, namespace);
+  const exitKeyframes = generateExitKeyframesCss(config.exitPreset, namespace);
+  const progressBarName = getProgressBarKeyframeName(namespace);
 
-  const progressKeyframe = `@keyframes notifyProgressBar {
+  const progressKeyframe = `@keyframes ${progressBarName} {
   0% {
     width: 100%;
   }
@@ -142,33 +220,28 @@ export function generateAllKeyframesCss(config: MotionConfig): string {
   }
 }`;
 
+  if (namespace === 'stage') {
+    const reducedKeyframes = `@keyframes motionStageReducedEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motionStageReducedExit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}`;
+    return `${enterKeyframes}\n\n${exitKeyframes}\n\n${progressKeyframe}\n\n${reducedKeyframes}`;
+  }
+
   return `${enterKeyframes}\n\n${exitKeyframes}\n\n${progressKeyframe}`;
-}
-
-export function getEnterKeyframeName(preset: MotionConfig['preset']): string {
-  switch (preset) {
-    case 'fadeUp':
-      return 'notifyEnterFadeUp';
-    case 'popIn':
-      return 'notifyEnterPopIn';
-    case 'slideIn':
-      return 'notifyEnterSlideIn';
-    case 'gentleShake':
-      return 'notifyEnterGentleShake';
-  }
-}
-
-export function getExitKeyframeName(exitPreset: ExitPresetId): string {
-  switch (exitPreset) {
-    case 'fadeOut':
-      return 'notifyExitFadeOut';
-    case 'slideOutRight':
-      return 'notifyExitSlideOutRight';
-    case 'fadeDown':
-      return 'notifyExitFadeDown';
-    case 'scaleDown':
-      return 'notifyExitScaleDown';
-  }
 }
 
 export function getShadowCssValue(intensity: MotionConfig['shadowIntensity']): string {

@@ -334,20 +334,20 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
   const themeStyle = getThemeStyle(snapshotConfig.theme);
   const shadowValue = getShadowCssValue(snapshotConfig.shadowIntensity);
   
-  // 動的 Keyframes は実行中のスナップショット設定から生成
+  // 動的 Keyframes は実行中のスナップショット設定から生成（stage 名前空間を使用）
   // これにより、通知実行中に設定を変更しても、キーフレーム定義とアニメーション指定の不整合を防ぐ
-  const dynamicKeyframes = generateAllKeyframesCss(snapshotConfig);
+  const dynamicKeyframes = generateAllKeyframesCss(snapshotConfig, 'stage');
 
-  const enterKeyframeName = getEnterKeyframeName(snapshotConfig.preset);
-  const exitKeyframeName = getExitKeyframeName(snapshotConfig.exitPreset);
+  const enterKeyframeName = getEnterKeyframeName(snapshotConfig.preset, 'stage');
+  const exitKeyframeName = getExitKeyframeName(snapshotConfig.exitPreset, 'stage');
 
   // メイン通知カードのアニメーションスタイル（スナップショットに基づく）
   let cardAnimationStyle: React.CSSProperties = {};
   if (reducedMotion) {
     if (lifecycle === 'entering') {
-      cardAnimationStyle = { animation: 'notifyEnterFadeUp 80ms ease-out 1 forwards' };
+      cardAnimationStyle = { animation: 'motionStageReducedEnter 80ms ease-out 1 forwards' };
     } else if (lifecycle === 'exiting') {
-      cardAnimationStyle = { animation: 'notifyExitFadeOut 80ms ease-in 1 forwards' };
+      cardAnimationStyle = { animation: 'motionStageReducedExit 80ms ease-in 1 forwards' };
     }
   } else {
     if (lifecycle === 'entering') {
@@ -632,7 +632,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                         width: '100%',
                         animation:
                           lifecycle === 'holding' && snapshotConfig.holdDuration > 0 && !reducedMotion
-                            ? `notifyProgressBar ${snapshotConfig.holdDuration}ms linear 1 forwards`
+                            ? `motionStageProgressBar ${snapshotConfig.holdDuration}ms linear 1 forwards`
                             : snapshotConfig.holdDuration === 0
                             ? '100%'
                             : '100%',

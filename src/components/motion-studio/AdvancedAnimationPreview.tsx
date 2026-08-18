@@ -26,7 +26,7 @@ interface AdvancedAnimationPreviewProps {
 }
 
 type AnimationStatus = 'idle' | 'delaying' | 'running' | 'finished' | 'infinite' | 'stopped';
-type CancelReason = 'none' | 'config-change' | 'reset' | 'stop';
+type CancelReason = 'none' | 'config-change' | 'reset' | 'stop' | 'restart';
 
 export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> = ({
   config,
@@ -150,7 +150,8 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
 
   // 再生開始（最新の config を playbackConfig として保存・確定）
   const handlePlay = () => {
-    cancelReasonRef.current = 'none';
+    // 古いアニメーションの animationcancel イベントが新しい再生を止めてしまわないよう restart をセット
+    cancelReasonRef.current = 'restart';
     const nextPlaybackConfig = config;
     playbackConfigRef.current = nextPlaybackConfig;
     setPlaybackConfig(nextPlaybackConfig);
@@ -215,6 +216,8 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
   // Animation イベントハンドラ
   const handleAnimationStart = () => {
     if (!isMountedRef.current) return;
+    // 新しいアニメーションが開始したため理由を none へ復帰
+    cancelReasonRef.current = 'none';
     if (playbackConfigRef.current.iterationCount === 'infinite') {
       setStatus('infinite');
     } else {
@@ -236,8 +239,9 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
 
   const handleAnimationCancel = () => {
     if (!isMountedRef.current) return;
-    // 設定変更によるキャンセルの場合は 'idle' と案内表示を維持し、'stopped' に上書きしない
-    if (cancelReasonRef.current === 'config-change') {
+    // 設定変更・リセット・再始動によるキャンセルの場合は 'stopped' に上書きしない
+    const reason = cancelReasonRef.current;
+    if (reason === 'config-change' || reason === 'reset' || reason === 'restart') {
       return;
     }
     setStatus('stopped');
@@ -260,10 +264,10 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
     transition: 'none',
   };
 
-  // 再生設定（playbackConfig）に基づくキーフレームとスタイル生成
+  // 再生設定（playbackConfig）に基づくキーフレームとスタイル生成（advanced 名前空間を使用）
   const accentDef = ACCENT_COLOR_DEFINITIONS[playbackConfig.accentColor] || ACCENT_COLOR_DEFINITIONS.indigo;
-  const enterKeyframeName = getEnterKeyframeName(playbackConfig.preset);
-  const dynamicKeyframes = generateEnterKeyframesCss(playbackConfig);
+  const enterKeyframeName = getEnterKeyframeName(playbackConfig.preset, 'advanced');
+  const dynamicKeyframes = generateEnterKeyframesCss(playbackConfig, 'advanced');
 
   const startKeyframe = getAnimationStartKeyframe(playbackConfig.direction);
   const endKeyframe = getAnimationEndKeyframe(playbackConfig.direction, playbackConfig.iterationCount);
@@ -423,16 +427,16 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-slate-400">適用値:</span>
             <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-              count: <strong>{config.iterationCount}</strong>
+              count: <strong>{playbackConfig.iterationCount}</strong>
             </span>
             <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-              dir: <strong>{config.direction}</strong>
+              dir: <strong>{playbackConfig.direction}</strong>
             </span>
             <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-              fill: <strong>{config.fillMode}</strong>
+              fill: <strong>{playbackConfig.fillMode}</strong>
             </span>
             <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-              delay: <strong>{config.delay}ms</strong>
+              delay: <strong>{playbackConfig.delay}ms</strong>
             </span>
           </div>
 
