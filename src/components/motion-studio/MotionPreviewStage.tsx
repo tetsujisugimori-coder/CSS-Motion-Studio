@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MotionConfig, MotionPresetDetail, AccentColor } from '../../types';
+import { MotionConfig, MotionPresetDetail } from '../../types';
 import {
   generateAllKeyframesCss,
   getEnterKeyframeName,
@@ -19,10 +19,7 @@ import {
   Check,
   Undo2,
   Info,
-  Clock,
-  ArrowRight,
   ShieldAlert,
-  Layers,
   Eye,
 } from 'lucide-react';
 
@@ -59,10 +56,17 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
   const lifecycleRef = useRef<'entering' | 'holding' | 'exiting' | 'dismissed'>('entering');
   const [cycleKey, setCycleKey] = useState<number>(0);
 
-  // 実行中の通知アニメーション用設定スナップショット
-  // 編集中の設定変更によって実行中のアニメーションが意図せず再始動することを防止
+  // 実行中の通知アニメーション用設定スナップショット (state + ref で即時同期)
+  // 編集中の設定変更によって実行中のアニメーションが意図せず再始動・変化することを防止
   const [snapshotConfig, setSnapshotConfig] = useState<MotionConfig>(config);
+  const snapshotConfigRef = useRef<MotionConfig>(config);
   const prevPresetRef = useRef<string>(config.preset);
+
+  // スナップショット更新ヘルパー
+  const applySnapshotConfig = (nextConfig: MotionConfig) => {
+    snapshotConfigRef.current = nextConfig;
+    setSnapshotConfig(nextConfig);
+  };
 
   // 通知内容
   const [notification, setNotification] = useState<NotificationState>({
@@ -132,7 +136,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
     };
   }, []);
 
-  // 退出アニメーションの発火
+  // 退出アニメーションの発火（refから実行中設定の exitDuration を取得）
   const triggerExit = () => {
     if (lifecycleRef.current === 'exiting' || lifecycleRef.current === 'dismissed') {
       return;
@@ -149,18 +153,18 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
 
     updateLifecycle('exiting');
 
-    const exitDuration = reducedMotion ? 80 : snapshotConfig.exitDuration;
+    const activeExitDuration = reducedMotion ? 80 : snapshotConfigRef.current.exitDuration;
 
     exitTimerRef.current = setTimeout(() => {
       updateLifecycle('dismissed');
       exitTimerRef.current = null;
-    }, exitDuration);
+    }, activeExitDuration);
   };
 
   // ライフサイクルサイクルの開始（スナップショット設定に基づき 出現 → 維持 → 退出）
   const startLifecycleWithConfig = (activeConfig: MotionConfig) => {
     clearAllLifecycleTimers();
-    setSnapshotConfig(activeConfig);
+    applySnapshotConfig(activeConfig);
     updateLifecycle('entering');
 
     if (reducedMotion) {
@@ -198,19 +202,20 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
     }, enterTotalTime);
   };
 
-  // Phase 3 の「退出をテスト」要求を監視
+  // Phase 3 の「退出をテスト」要求を監視（stateとrefを同時に同期）
   useEffect(() => {
     if (exitPreviewRequestKey > 0 && exitPreviewRequestKey !== prevExitPreviewKeyRef.current) {
       prevExitPreviewKeyRef.current = exitPreviewRequestKey;
       clearAllLifecycleTimers();
 
-      // 現在の最新の exit 設定をスナップショットにマージ
-      setSnapshotConfig((prev) => ({
-        ...prev,
+      // 現在の最新 exit 設定を既存スナップショットへマージして state & ref を同期
+      const nextSnapshot: MotionConfig = {
+        ...snapshotConfigRef.current,
         exitPreset: config.exitPreset,
         exitDuration: config.exitDuration,
         exitTimingFunction: config.exitTimingFunction,
-      }));
+      };
+      applySnapshotConfig(nextSnapshot);
 
       // 通知を表示（holding）にしてから、250ms後に退出アニメーションを実行
       updateLifecycle('holding');
@@ -218,7 +223,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
 
       exitTestTimerRef.current = setTimeout(() => {
         updateLifecycle('exiting');
-        const exitDuration = reducedMotion ? 80 : config.exitDuration;
+        const exitDuration = reducedMotion ? 80 : nextSnapshot.exitDuration;
         exitTimerRef.current = setTimeout(() => {
           updateLifecycle('dismissed');
           exitTimerRef.current = null;
@@ -329,8 +334,9 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
   const themeStyle = getThemeStyle(snapshotConfig.theme);
   const shadowValue = getShadowCssValue(snapshotConfig.shadowIntensity);
   
-  // 動的 Keyframes は常に最新の config を反映
-  const dynamicKeyframes = generateAllKeyframesCss(config);
+  // 動的 Keyframes は実行中のスナップショット設定から生成
+  // これにより、通知実行中に設定を変更しても、キーフレーム定義とアニメーション指定の不整合を防ぐ
+  const dynamicKeyframes = generateAllKeyframesCss(snapshotConfig);
 
   const enterKeyframeName = getEnterKeyframeName(snapshotConfig.preset);
   const exitKeyframeName = getExitKeyframeName(snapshotConfig.exitPreset);
@@ -376,7 +382,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
 
   return (
     <div className="space-y-4" id="live-preview-area">
-      {/* 動的 Keyframes を挿入 */}
+      {/* 動的 Keyframes を挿入（スナップショットに基づく定義） */}
       <style>{dynamicKeyframes}</style>
 
       {/* プレビューステージ全体コンテナ */}
@@ -528,7 +534,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                 STAGE_VIEWPORT
               </span>
               <span className="text-[10px] font-mono text-slate-400 px-2 py-0.5 rounded bg-slate-900/80 border border-slate-700/60 backdrop-blur-sm">
-                blur({config.backdropBlur}px)
+                blur({snapshotConfig.backdropBlur}px)
               </span>
             </div>
 
@@ -770,7 +776,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                   視覚効果テスト（Backdrop Blur ＆ コントラスト）
                 </span>
                 <p className="text-[11px] text-slate-400 leading-relaxed">
-                  通知カード背後にある幾何学図形とカラーブロックが、<code>backdrop-filter: blur({config.backdropBlur}px)</code> によってすりガラス状にぼやけます。通知が表示されている間も、本パネルの説明や発火ボタンを自由に確認・操作できます。
+                  通知カード背後にある幾何学図形とカラーブロックが、<code>backdrop-filter: blur({snapshotConfig.backdropBlur}px)</code> によってすりガラス状にぼやけます。通知が表示されている間も、本パネルの説明や発火ボタンを自由に確認・操作できます。
                 </p>
               </div>
             </div>

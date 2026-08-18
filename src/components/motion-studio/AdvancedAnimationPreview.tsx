@@ -26,18 +26,26 @@ interface AdvancedAnimationPreviewProps {
 }
 
 type AnimationStatus = 'idle' | 'delaying' | 'running' | 'finished' | 'infinite' | 'stopped';
+type CancelReason = 'none' | 'config-change' | 'reset' | 'stop';
 
 export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> = ({
   config,
   onConfigChange,
   reducedMotion,
 }) => {
+  // 再生開始時に確定したアニメーション設定（設定変更中の意図しない再計算や再始動を防止）
+  const [playbackConfig, setPlaybackConfig] = useState<MotionConfig>(config);
+  const playbackConfigRef = useRef<MotionConfig>(config);
+
   // アニメーション再生制御用のステート
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [status, setStatus] = useState<AnimationStatus>('idle');
   const [currentIteration, setCurrentIteration] = useState<number>(1);
   const [isResetting, setIsResetting] = useState<boolean>(false);
   const [hasConfigChangedNotice, setHasConfigChangedNotice] = useState<boolean>(false);
+
+  // アニメーション解除・キャンセルの意図管理用
+  const cancelReasonRef = useRef<CancelReason>('none');
 
   // requestAnimationFrame の参照管理
   const firstFrameRef = useRef<number | null>(null);
@@ -73,17 +81,6 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
       secondFrameRef.current = null;
     }
   }, []);
-
-  const accentDef = ACCENT_COLOR_DEFINITIONS[config.accentColor] || ACCENT_COLOR_DEFINITIONS.indigo;
-  const enterKeyframeName = getEnterKeyframeName(config.preset);
-  const dynamicKeyframes = generateEnterKeyframesCss(config);
-
-  const startKeyframe = getAnimationStartKeyframe(config.direction);
-  const endKeyframe = getAnimationEndKeyframe(config.direction, config.iterationCount);
-  const combinationDescription = describeAdvancedAnimationCombination(config);
-  const notices = getAdvancedCombinationNotices(config);
-
-  const totalIterations = config.iterationCount === 'infinite' ? '∞' : config.iterationCount;
 
   // 設定変更時の安全な停止＆待機状態（idle）へのリセット
   useEffect(() => {
@@ -125,7 +122,8 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
     };
 
     if (isChanged) {
-      // 進行中の rAF をキャンセルし、自動再生せず安全に idle 状態へリセット
+      // 設定変更によるキャンセルであることを記録（animationcancel イベントによる 'stopped' 上書きを防止）
+      cancelReasonRef.current = 'config-change';
       cancelPendingFrames();
       setIsPlaying(false);
       setIsResetting(false);
@@ -150,8 +148,13 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
     cancelPendingFrames,
   ]);
 
-  // 再生開始
+  // 再生開始（最新の config を playbackConfig として保存・確定）
   const handlePlay = () => {
+    cancelReasonRef.current = 'none';
+    const nextPlaybackConfig = config;
+    playbackConfigRef.current = nextPlaybackConfig;
+    setPlaybackConfig(nextPlaybackConfig);
+
     cancelPendingFrames();
     setHasConfigChangedNotice(false);
 
@@ -167,10 +170,10 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
         setIsResetting(false);
         setIsPlaying(true);
 
-        if (config.delay > 0) {
+        if (nextPlaybackConfig.delay > 0) {
           setStatus('delaying');
         } else {
-          if (config.iterationCount === 'infinite') {
+          if (nextPlaybackConfig.iterationCount === 'infinite') {
             setStatus('infinite');
           } else {
             setStatus('running');
@@ -182,6 +185,7 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
 
   // 停止・通常CSSへリセット
   const handleStop = () => {
+    cancelReasonRef.current = 'stop';
     cancelPendingFrames();
     setIsPlaying(false);
     setIsResetting(false);
@@ -191,6 +195,7 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
 
   // 初期化・待機状態へ
   const handleResetToIdle = () => {
+    cancelReasonRef.current = 'reset';
     cancelPendingFrames();
     setIsPlaying(false);
     setIsResetting(false);
@@ -210,7 +215,7 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
   // Animation イベントハンドラ
   const handleAnimationStart = () => {
     if (!isMountedRef.current) return;
-    if (config.iterationCount === 'infinite') {
+    if (playbackConfigRef.current.iterationCount === 'infinite') {
       setStatus('infinite');
     } else {
       setStatus('running');
@@ -231,6 +236,10 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
 
   const handleAnimationCancel = () => {
     if (!isMountedRef.current) return;
+    // 設定変更によるキャンセルの場合は 'idle' と案内表示を維持し、'stopped' に上書きしない
+    if (cancelReasonRef.current === 'config-change') {
+      return;
+    }
     setStatus('stopped');
     setIsPlaying(false);
   };
@@ -251,37 +260,50 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
     transition: 'none',
   };
 
+  // 再生設定（playbackConfig）に基づくキーフレームとスタイル生成
+  const accentDef = ACCENT_COLOR_DEFINITIONS[playbackConfig.accentColor] || ACCENT_COLOR_DEFINITIONS.indigo;
+  const enterKeyframeName = getEnterKeyframeName(playbackConfig.preset);
+  const dynamicKeyframes = generateEnterKeyframesCss(playbackConfig);
+
+  const startKeyframe = getAnimationStartKeyframe(playbackConfig.direction);
+  const endKeyframe = getAnimationEndKeyframe(playbackConfig.direction, playbackConfig.iterationCount);
+  const totalIterations = playbackConfig.iterationCount === 'infinite' ? '∞' : playbackConfig.iterationCount;
+
+  // 最新の編集値に基づく組み合わせ解説
+  const combinationDescription = describeAdvancedAnimationCombination(config);
+  const notices = getAdvancedCombinationNotices(config);
+
   let animationStyle: React.CSSProperties = {};
   if (isPlaying && !isResetting) {
     animationStyle = {
       animationName: enterKeyframeName,
-      animationDuration: `${config.duration}ms`,
-      animationTimingFunction: config.timingFunction,
-      animationDelay: `${config.delay}ms`,
-      animationIterationCount: config.iterationCount,
-      animationDirection: config.direction,
-      animationFillMode: config.fillMode,
+      animationDuration: `${playbackConfig.duration}ms`,
+      animationTimingFunction: playbackConfig.timingFunction,
+      animationDelay: `${playbackConfig.delay}ms`,
+      animationIterationCount: playbackConfig.iterationCount,
+      animationDirection: playbackConfig.direction,
+      animationFillMode: playbackConfig.fillMode,
       willChange: 'transform, opacity',
     };
   } else if (status === 'finished' && !isResetting) {
     // animationend 後も同じ style を残すことで、forwards / both の保持 または none の通常復帰を目視可能にする
     animationStyle = {
       animationName: enterKeyframeName,
-      animationDuration: `${config.duration}ms`,
-      animationTimingFunction: config.timingFunction,
-      animationDelay: `${config.delay}ms`,
-      animationIterationCount: config.iterationCount,
-      animationDirection: config.direction,
-      animationFillMode: config.fillMode,
+      animationDuration: `${playbackConfig.duration}ms`,
+      animationTimingFunction: playbackConfig.timingFunction,
+      animationDelay: `${playbackConfig.delay}ms`,
+      animationIterationCount: playbackConfig.iterationCount,
+      animationDirection: playbackConfig.direction,
+      animationFillMode: playbackConfig.fillMode,
     };
   }
 
-  // ステータス表示のバッジ設定
+  // ステータス表示のバッジ設定（実際の再生設定 playbackConfig と同期）
   const getStatusBadge = () => {
     switch (status) {
       case 'delaying':
         return {
-          label: `開始遅延中 (${config.delay}ms)`,
+          label: `開始遅延中 (${playbackConfig.delay}ms)`,
           color: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
           dot: 'bg-amber-400 animate-pulse',
         };
@@ -300,7 +322,7 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
       case 'finished':
         return {
           label:
-            config.fillMode === 'forwards' || config.fillMode === 'both'
+            playbackConfig.fillMode === 'forwards' || playbackConfig.fillMode === 'both'
               ? `終了（${endKeyframe}側を保持中）`
               : '終了（通常CSSへ復帰）',
           color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
@@ -329,7 +351,7 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
       className="p-4 rounded-xl bg-[#0d1424] border border-indigo-500/30 space-y-4 shadow-lg"
       id="advanced-animation-preview-box"
     >
-      {/* 動的 Keyframe スタイル定義 */}
+      {/* 動的 Keyframe スタイル定義（再生設定に基づく） */}
       <style>{dynamicKeyframes}</style>
 
       {/* ヘッダー */}
@@ -445,7 +467,7 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
                 borderColor: accentDef.borderSubtle,
               }}
             >
-              {config.preset === 'gentleShake' ? '〰' : '▶'}
+              {playbackConfig.preset === 'gentleShake' ? '〰' : '▶'}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between">
@@ -472,9 +494,9 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
               type="button"
               id="advanced-play-preview-btn"
               onClick={handlePlay}
-              disabled={isPlaying && config.iterationCount === 'infinite'}
+              disabled={isPlaying && playbackConfig.iterationCount === 'infinite'}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all shadow-md cursor-pointer ${
-                isPlaying && config.iterationCount === 'infinite'
+                isPlaying && playbackConfig.iterationCount === 'infinite'
                   ? 'bg-slate-700 text-slate-400 cursor-not-allowed opacity-60'
                   : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/30 active:scale-95'
               }`}
@@ -553,7 +575,7 @@ export const AdvancedAnimationPreview: React.FC<AdvancedAnimationPreviewProps> =
             <span className="text-[9px] text-indigo-400 font-mono">Start Side (Normal)</span>
           </div>
           <p className="text-slate-400 text-[10px] leading-tight">
-            opacity: {config.initialOpacity} / 移動・縮小状態。<code>backwards</code> で遅延中に適用。
+            opacity: {playbackConfig.initialOpacity} / 移動・縮小状態。<code>backwards</code> で遅延中に適用。
           </p>
         </div>
 
