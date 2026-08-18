@@ -5,6 +5,7 @@ import { MotionHero } from './MotionHero';
 import { MotionPreviewStage } from './MotionPreviewStage';
 import { MotionControlPanel } from './MotionControlPanel';
 import { MotionCodeViewer } from './MotionCodeViewer';
+import { MotionPatternsSection } from '../patterns/MotionPatternsSection';
 
 interface MotionStudioProps {
   reducedMotion: boolean;
@@ -48,7 +49,7 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
   };
 
   return (
-    <div className="space-y-6 pb-12" id="motion-studio-container">
+    <div className="space-y-10 pb-16" id="motion-studio-container">
       {/* 1. 見出しエリア */}
       <MotionHero currentPreset={currentPresetDetail} />
 
@@ -95,6 +96,9 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
       <div className="pt-2">
         <MotionCodeViewer config={config} />
       </div>
+
+      {/* 5. 状態変化に追従するモーション（Transition小展示セクション） */}
+      <MotionPatternsSection reducedMotion={reducedMotion} />
     </div>
   );
 };

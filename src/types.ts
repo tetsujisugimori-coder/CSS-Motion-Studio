@@ -86,3 +86,34 @@ export interface AccentColorDefinition {
   glow: string;
   tailwindText: string;
 }
+
+// Side Drawer 用の設定型
+export interface DrawerConfig {
+  duration: number; // ms (150 - 600)
+  timingFunction: TimingFunction;
+  drawerWidth: number; // px (260 - 400)
+  theme: ThemeType;
+  accentColor: AccentColor;
+}
+
+// Popover 用の設定型
+export interface PopoverConfig {
+  duration: number; // ms (100 - 450)
+  timingFunction: TimingFunction;
+  initialScale: number; // (0.75 - 0.98)
+  initialOpacity: number; // (0 - 0.6)
+  theme: ThemeType;
+  accentColor: AccentColor;
+}
+
+// やりすぎ設定（Excessive Motion）定義型
+export interface ExcessiveMotionItem {
+  id: string;
+  title: string;
+  badProperty: string;
+  badValue: string;
+  reason: string;
+  whyBad: string;
+  configOverrides: Partial<MotionConfig>;
+}
+

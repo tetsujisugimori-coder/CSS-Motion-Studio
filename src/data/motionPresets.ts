@@ -313,3 +313,73 @@ export const PROPERTY_GUIDE_MAP: Record<string, { title: string; target: string;
     tip: '通知の文脈（安全/注意/情報）やブランドカラーに合わせて配色します。',
   },
 };
+
+export const EXCESSIVE_MOTION_EXAMPLES: import('../types').ExcessiveMotionItem[] = [
+  {
+    id: 'too-long-duration',
+    title: '出現時間が長すぎる',
+    badProperty: 'animation-duration',
+    badValue: '1500ms (推奨: 250〜400ms)',
+    reason: '待たされる感覚が強く、テンポを損なう',
+    whyBad:
+      '通知は即時フィードバックが命です。出現に1秒以上かかるとユーザーの視線と作業を中断させ、もたつきを感じさせます。',
+    configOverrides: {
+      duration: 1200,
+      timingFunction: 'linear',
+    },
+  },
+  {
+    id: 'too-large-movement',
+    title: '移動距離が大きすぎる',
+    badProperty: 'translateY / translateX',
+    badValue: 'translateY(60px) / translateX(120px)',
+    reason: '視線を奪いすぎ、画面が揺れたように感じる',
+    whyBad:
+      '大きな跳躍や遠くからの長距離スライドは、ユーザーの視界全体を揺らして強い認知負荷を与えます。微細な16〜30pxの移動で十分です。',
+    configOverrides: {
+      translateY: 60,
+      translateX: 100,
+      initialScale: 0.5,
+    },
+  },
+  {
+    id: 'too-strong-shake',
+    title: '振動・回転が激しすぎる',
+    badProperty: 'shakeDistance / rotate',
+    badValue: '16px / 6deg (推奨: 4px / 1.5deg)',
+    reason: '内容を読む前に動きが気になり、重大エラーと誤認',
+    whyBad:
+      '激しい振動は「システムが壊れた」「危険な異常」と錯覚させ、通知内の文字を読む邪魔になります。揺れは微振動に抑えましょう。',
+    configOverrides: {
+      preset: 'gentleShake',
+      shakeDistance: 16,
+      shakeRotate: 6,
+      duration: 500,
+    },
+  },
+  {
+    id: 'infinite-loop',
+    title: '無限ループ再生 (infinite)',
+    badProperty: 'animation-iteration-count',
+    badValue: 'infinite (推奨: 1)',
+    reason: '視界の隅で動き続け、集中を大きく妨げる',
+    whyBad:
+      '通知が画面内で動き続けると、ユーザーは作業に集中できなくなります。アニメーションは1回でピタリと着地させるのが原則です。',
+    configOverrides: {
+      iterationCount: 'infinite',
+    },
+  },
+  {
+    id: 'too-long-delay',
+    title: '開始遅延が長すぎる',
+    badProperty: 'animation-delay',
+    badValue: '800ms (推奨: 0〜100ms)',
+    reason: 'ボタンを押しても反応がないように錯覚する',
+    whyBad:
+      'クリックしてから通知が現れるまでに大きな遅延があると、「ボタンが反応しなかった」と勘違いして二重クリックを誘発します。',
+    configOverrides: {
+      delay: 800,
+    },
+  },
+];
+

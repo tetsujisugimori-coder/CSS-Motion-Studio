@@ -94,7 +94,13 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
       return;
     }
 
-    const enterTotalTime = config.delay + config.duration;
+    // infinite（無限ループ）の場合は出現が永遠に繰り返されるため、自動で Hold / Exit に遷移しない
+    if (config.iterationCount === 'infinite') {
+      return;
+    }
+
+    const repeatCount = parseInt(config.iterationCount, 10) || 1;
+    const enterTotalTime = config.delay + config.duration * repeatCount;
 
     // 出現アニメーション完了後に Hold 状態へ移行
     enterTimerRef.current = setTimeout(() => {
@@ -189,49 +195,49 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
     switch (config.theme) {
       case 'light':
         return {
-          backgroundColor: 'rgba(248, 250, 252, 0.96)',
+          backgroundColor: 'rgba(248, 250, 252, 0.82)',
           textColor: '#0f172a',
-          borderColor: 'rgba(203, 213, 225, 0.9)',
+          borderColor: 'rgba(203, 213, 225, 0.85)',
           titleColor: 'text-slate-900',
-          bodyColor: 'text-slate-600',
-          subtleBg: 'rgba(241, 245, 249, 0.8)',
+          bodyColor: 'text-slate-700',
+          subtleBg: 'rgba(241, 245, 249, 0.85)',
         };
       case 'midnight':
         return {
-          backgroundColor: 'rgba(15, 23, 42, 0.96)',
+          backgroundColor: 'rgba(15, 23, 42, 0.78)',
           textColor: '#f8fafc',
           borderColor: 'rgba(51, 65, 85, 0.85)',
           titleColor: 'text-white',
           bodyColor: 'text-slate-300',
-          subtleBg: 'rgba(30, 41, 59, 0.5)',
+          subtleBg: 'rgba(30, 41, 59, 0.6)',
         };
       case 'emerald':
         return {
-          backgroundColor: 'rgba(6, 44, 33, 0.95)',
+          backgroundColor: 'rgba(6, 44, 33, 0.78)',
           textColor: '#f8fafc',
-          borderColor: 'rgba(16, 185, 129, 0.35)',
+          borderColor: 'rgba(16, 185, 129, 0.45)',
           titleColor: 'text-emerald-100',
-          bodyColor: 'text-emerald-200/80',
-          subtleBg: 'rgba(6, 78, 59, 0.4)',
+          bodyColor: 'text-emerald-200/90',
+          subtleBg: 'rgba(6, 78, 59, 0.5)',
         };
       case 'indigo':
         return {
-          backgroundColor: 'rgba(30, 27, 75, 0.95)',
+          backgroundColor: 'rgba(30, 27, 75, 0.78)',
           textColor: '#f8fafc',
-          borderColor: 'rgba(99, 102, 241, 0.4)',
+          borderColor: 'rgba(99, 102, 241, 0.5)',
           titleColor: 'text-indigo-100',
-          bodyColor: 'text-indigo-200/80',
-          subtleBg: 'rgba(49, 46, 129, 0.4)',
+          bodyColor: 'text-indigo-200/90',
+          subtleBg: 'rgba(49, 46, 129, 0.5)',
         };
       case 'slate':
       default:
         return {
-          backgroundColor: 'rgba(30, 41, 59, 0.92)',
+          backgroundColor: 'rgba(30, 41, 59, 0.76)',
           textColor: '#f8fafc',
-          borderColor: 'rgba(255, 255, 255, 0.14)',
+          borderColor: 'rgba(255, 255, 255, 0.18)',
           titleColor: 'text-white',
           bodyColor: 'text-slate-300',
-          subtleBg: 'rgba(15, 23, 42, 0.5)',
+          subtleBg: 'rgba(15, 23, 42, 0.6)',
         };
     }
   };
@@ -337,7 +343,7 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
 
         {/* ライフサイクル進捗バー（学習者向けインジケーター） */}
         <div className="bg-slate-900/90 border-b border-slate-800 px-4 py-2 flex items-center justify-between text-xs z-20">
-          <div className="flex items-center gap-3 font-mono text-[11px]">
+          <div className="flex items-center gap-2 sm:gap-3 font-mono text-[11px] flex-wrap">
             <span className="text-slate-400">現在フェーズ:</span>
             <span
               className={`px-2 py-0.5 rounded font-bold uppercase transition-all ${
@@ -346,7 +352,11 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
                   : 'text-slate-500'
               }`}
             >
-              1. Enter ({config.duration}ms)
+              1. Enter (
+              {config.iterationCount === 'infinite'
+                ? '⚠️ infinite: 無限再生中'
+                : `${config.duration * (parseInt(config.iterationCount, 10) || 1)}ms`}
+              )
             </span>
             <span className="text-slate-600">→</span>
             <span
@@ -380,7 +390,58 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
         </div>
 
         {/* メインステージ（通知が表示されるキャンバスエリア） */}
-        <div className="relative min-h-[380px] p-5 sm:p-6 flex flex-col justify-between select-none">
+        <div className="relative min-h-[400px] p-5 sm:p-6 flex flex-col justify-between select-none">
+          {/* ブラー確認用の背景層 (Backdrop Blur Verification Layer) */}
+          <div
+            className="absolute top-16 right-4 sm:right-6 w-80 sm:w-96 h-64 pointer-events-none z-0 rounded-2xl overflow-hidden border border-slate-700/40 bg-gradient-to-br from-slate-900/90 via-slate-800/80 to-slate-950/90 p-4"
+            aria-hidden="true"
+          >
+            {/* 鮮やかな幾何学カラーブロック群 */}
+            <div className="absolute -top-6 -right-6 w-32 h-32 rounded-full bg-indigo-500/30 blur-sm" />
+            <div className="absolute top-20 -left-6 w-28 h-28 rounded-full bg-emerald-500/25 blur-sm" />
+            <div className="absolute bottom-2 right-12 w-24 h-24 rounded-full bg-amber-500/20 blur-sm" />
+
+            {/* 高コントラストな幾何学ライン＆チェッカー */}
+            <div className="space-y-3 relative z-0">
+              <div className="flex items-center justify-between border-b border-slate-700/60 pb-2">
+                <span className="text-[10px] font-mono font-bold text-indigo-400 tracking-wider">
+                  BACKDROP_BLUR_STAGE //
+                </span>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300">
+                  blur({config.backdropBlur}px)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="h-10 rounded bg-gradient-to-r from-emerald-500 to-teal-400 opacity-80 flex items-center justify-center text-[10px] font-bold text-slate-950">
+                  #EMERALD
+                </div>
+                <div className="h-10 rounded bg-gradient-to-r from-indigo-500 to-blue-500 opacity-80 flex items-center justify-center text-[10px] font-bold text-white">
+                  #INDIGO
+                </div>
+                <div className="h-10 rounded bg-gradient-to-r from-rose-500 to-amber-500 opacity-80 flex items-center justify-center text-[10px] font-bold text-white">
+                  #ACCENT
+                </div>
+              </div>
+
+              {/* 幾何学ストライプ＆テキスト */}
+              <div className="p-2 rounded bg-slate-950/60 border border-slate-700/50 space-y-1">
+                <p className="text-[11px] font-mono text-emerald-400 font-bold tracking-tight">
+                  ▶ CONTRAST_SAMPLE: TEXTURE_LINE_01
+                </p>
+                <p className="text-[10px] font-mono text-slate-400 leading-snug">
+                  カード背後が透けてぼやける効果を確認するためのテスト背景層です。
+                </p>
+              </div>
+
+              <div className="flex gap-1">
+                <div className="flex-1 h-2 rounded-full bg-emerald-500/60" />
+                <div className="flex-1 h-2 rounded-full bg-indigo-500/60" />
+                <div className="flex-1 h-2 rounded-full bg-amber-500/60" />
+                <div className="flex-1 h-2 rounded-full bg-rose-500/60" />
+              </div>
+            </div>
+          </div>
           {/* トリガー操作バー */}
           <div className="space-y-3 z-10">
             <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-900/80 border border-slate-800">

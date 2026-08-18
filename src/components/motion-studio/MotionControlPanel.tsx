@@ -18,6 +18,7 @@ import {
   ACCENT_COLOR_DEFINITIONS,
   TIMING_FUNCTION_EXPLANATIONS,
   PROPERTY_GUIDE_MAP,
+  EXCESSIVE_MOTION_EXAMPLES,
 } from '../../data/motionPresets';
 import { AccessibleSlider } from '../common/AccessibleSlider';
 import { HelpTooltip } from '../common/HelpTooltip';
@@ -42,6 +43,8 @@ import {
   LogOut,
   Timer,
   Info,
+  Flame,
+  RotateCcw,
 } from 'lucide-react';
 
 interface MotionControlPanelProps {
@@ -57,12 +60,14 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
   onSelectPreset,
   onActivePropertyChange,
 }) => {
-  const [activeTab, setActiveTab] = useState<'lifecycle' | 'visual' | 'advanced' | 'ai'>('lifecycle');
+  const [activeTab, setActiveTab] = useState<'lifecycle' | 'visual' | 'advanced' | 'excessive' | 'ai'>('lifecycle');
+  const [activeExcessiveId, setActiveExcessiveId] = useState<string | null>(null);
   const currentPresetDetail = MOTION_PRESETS[config.preset];
 
   // プリセット切替
   const handlePresetSelect = (id: MotionPresetId) => {
     onSelectPreset(id);
+    setActiveExcessiveId(null);
     notifyPropertyHelp('preset');
   };
 
@@ -72,6 +77,25 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
       [key]: value,
     });
     notifyPropertyHelp(key as string);
+  };
+
+  // やりすぎ設定を試す
+  const handleApplyExcessive = (example: typeof EXCESSIVE_MOTION_EXAMPLES[0]) => {
+    setActiveExcessiveId(example.id);
+    onConfigChange({
+      ...config,
+      ...example.configOverrides,
+    });
+  };
+
+  // 推奨設定に戻す
+  const handleResetToPresetDefault = () => {
+    setActiveExcessiveId(null);
+    onConfigChange({
+      ...MOTION_PRESETS[config.preset].defaultConfig,
+      accentColor: config.accentColor,
+      theme: config.theme,
+    });
   };
 
   const notifyPropertyHelp = (key: string) => {
@@ -190,7 +214,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
       </div>
 
       {/* タブナビゲーション */}
-      <div className="flex border-b border-slate-800 gap-1 pb-1">
+      <div className="flex border-b border-slate-800 gap-1 pb-1 flex-wrap">
         <button
           type="button"
           id="tab-btn-lifecycle"
@@ -202,7 +226,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
           }`}
         >
           <Clock className="w-3.5 h-3.5" />
-          <span>ライフサイクル（出現・維持・退出）</span>
+          <span>ライフサイクル</span>
         </button>
 
         <button
@@ -235,9 +259,23 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
 
         <button
           type="button"
+          id="tab-btn-excessive"
+          onClick={() => setActiveTab('excessive')}
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer ${
+            activeTab === 'excessive'
+              ? 'text-rose-400 border-b-2 border-rose-400 bg-rose-500/10'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+          }`}
+        >
+          <Flame className="w-3.5 h-3.5 text-rose-400" />
+          <span>やりすぎ比較</span>
+        </button>
+
+        <button
+          type="button"
           id="tab-btn-ai"
           onClick={() => setActiveTab('ai')}
-          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer ml-auto ${
+          className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors cursor-pointer sm:ml-auto ${
             activeTab === 'ai'
               ? 'text-purple-400 border-b-2 border-purple-400 bg-purple-500/10'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
@@ -591,7 +629,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-800">
+            <div className="space-y-4 pt-2 border-t border-slate-800">
               <AccessibleSlider
                 id="control-border-radius"
                 label="角丸 (border-radius)"
@@ -613,7 +651,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
                 step={2}
                 unit="px"
                 onChange={(val) => updateConfig('backdropBlur', val)}
-                description="ガラスのような質感（すりガラス効果）"
+                description="ガラスのような質感（すりガラス効果。背後の文字や図形がぼやけます）"
               />
             </div>
 
@@ -788,7 +826,109 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
         </div>
       )}
 
-      {/* タブ 4: AI アシスタント */}
+      {/* タブ 4: やりすぎ比較（Excessive Motion Comparison） */}
+      {activeTab === 'excessive' && (
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-rose-300 flex items-center gap-1.5 font-mono">
+                <Flame className="w-4 h-4 text-rose-400" />
+                <span>やりすぎ比較（技術的に可能 ≠ 優れたUX）</span>
+              </h4>
+              {activeExcessiveId && (
+                <button
+                  type="button"
+                  id="reset-excessive-all-btn"
+                  onClick={handleResetToPresetDefault}
+                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer border border-slate-700"
+                >
+                  <RotateCcw className="w-3 h-3 text-indigo-400" />
+                  <span>推奨値へ戻す</span>
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] text-rose-200/80 leading-relaxed">
+              CSSアニメーションは大きな数値や無限ループも自由に指定できますが、実際のプロダクトではユーザーの集中を奪い、認知負荷を高めてしまいます。「やりすぎな例」をプレビューで試して、適切な加減を学びましょう。
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {EXCESSIVE_MOTION_EXAMPLES.map((item) => {
+              const isActive = activeExcessiveId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className={`p-3.5 rounded-xl border transition-all ${
+                    isActive
+                      ? 'border-rose-500 bg-rose-950/20 ring-1 ring-rose-500/40 shadow-lg'
+                      : 'border-slate-800 bg-slate-900/60 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-white">{item.title}</span>
+                        {isActive && (
+                          <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse">
+                            プレビュー適用中
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className="text-[10px] font-mono text-slate-400">{item.badProperty}:</span>
+                        <code className="text-[10px] font-mono text-rose-300 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800">
+                          {item.badValue}
+                        </code>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 self-start sm:self-auto flex-shrink-0">
+                      <button
+                        type="button"
+                        id={`try-excessive-btn-${item.id}`}
+                        onClick={() => handleApplyExcessive(item)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1 ${
+                          isActive
+                            ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30 ring-2 ring-rose-400'
+                            : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700'
+                        }`}
+                      >
+                        <Flame className="w-3.5 h-3.5 text-rose-400" />
+                        <span>{isActive ? '再生中（再試行）' : '試す'}</span>
+                      </button>
+
+                      {isActive && (
+                        <button
+                          type="button"
+                          onClick={handleResetToPresetDefault}
+                          className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-medium transition-all flex items-center gap-1 border border-slate-700 cursor-pointer"
+                          title="プリセットの初期推奨値に戻す"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span className="hidden sm:inline">戻す</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-[#090d16] border border-slate-800/80 text-[11px] space-y-1">
+                    <p className="text-slate-300 leading-snug">
+                      <strong className="text-rose-400 font-mono text-[10px] uppercase mr-1">弊害:</strong>
+                      {item.whyBad}
+                    </p>
+                    <p className="text-slate-400 text-[10px]">
+                      <span className="text-indigo-400 font-semibold">実感ポイント: </span>
+                      {item.reason}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* タブ 5: AI アシスタント */}
       {activeTab === 'ai' && (
         <AiMotionAssistant
           currentConfig={config}

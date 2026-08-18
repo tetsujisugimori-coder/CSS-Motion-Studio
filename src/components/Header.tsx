@@ -19,13 +19,13 @@ export const Header: React.FC<HeaderProps> = ({
             C
           </div>
           <div className="flex flex-col">
-            <h1 className="text-sm font-bold tracking-tight text-white flex items-center gap-2">
-              <span>CSS-LAB</span>
-              <span className="text-slate-600 font-normal">|</span>
-              <span className="text-indigo-400 font-semibold font-mono text-xs">EXHIBIT 03</span>
-            </h1>
-            <p className="text-[11px] text-slate-300 font-medium">
-              Notification Motion Lab <span className="text-slate-500 font-normal">（通知アニメーション設計）</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold tracking-tight text-white">CSS-LAB</span>
+              <span className="text-slate-600 font-normal">/</span>
+              <span className="text-indigo-400 font-semibold font-mono text-[11px]">EXHIBIT 03</span>
+            </div>
+            <p className="text-[11px] text-slate-300 font-mono tracking-wider">
+              NOTIFICATION MOTION LAB
             </p>
           </div>
         </div>

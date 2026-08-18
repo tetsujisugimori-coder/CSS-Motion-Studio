@@ -116,16 +116,59 @@ export const MotionCodeViewer: React.FC<MotionCodeViewerProps> = ({ config }) =>
         )}
       </div>
 
-      {/* 学習ヒント補足 */}
-      <div className="flex items-start gap-2 p-3 bg-slate-900/60 rounded-xl border border-slate-800 text-[11px] text-slate-400">
-        <FileCode2 className="w-4 h-4 text-indigo-400 flex-shrink-0 mt-0.5" />
-        <div>
-          <span className="font-semibold text-slate-200">💡 CSS設計のポイント：</span>
-          <span className="ml-1">
-            {format === 'split'
-              ? 'プロパティを個別に記述することで、チーム開発時の可読性が高まり、個別のdurationやtiming-functionの調整が容易になります。'
-              : 'ショートハンド記法を使うとCSSのバイト数を削減できます。順序は [name] [duration] [timing-function] [delay] [iteration-count] [direction] [fill-mode] です。'}
-          </span>
+      {/* 学習ヒント補足＆対応関係マップ */}
+      <div className="space-y-2">
+        <div className="p-3.5 bg-slate-900/70 rounded-xl border border-slate-800 text-[11px] text-slate-300 space-y-2">
+          <div className="flex items-start gap-2">
+            <FileCode2 className="w-4 h-4 text-indigo-400 flex-shrink-0 mt-0.5" />
+            <div>
+              <span className="font-bold text-white">
+                {format === 'split' ? '【個別プロパティ形式】' : '【一括ショートハンド形式】'}
+              </span>
+              <p className="text-slate-300 mt-0.5 leading-relaxed">
+                {format === 'split'
+                  ? 'animation-name、animation-duration などを1行ずつ書く形式です。各値がどの役割を持つかが明確で、学習時やデバッグ、チームでのコードレビューで特定の値だけを変更するのに最も適しています。'
+                  : 'animation 1行に複数の値を決められた順序でまとめて書く形式です。仕組みを理解した後の日常開発でCSSをすっきり保ちたい場合に向いています。'}
+              </p>
+            </div>
+          </div>
+
+          {/* ショートハンドの順序対応関係（Mapping Table） */}
+          <div className="pt-2 border-t border-slate-800">
+            <span className="text-[10px] font-mono font-bold text-indigo-300 block mb-1.5 uppercase tracking-wider">
+              animation ショートハンドの記述順序（標準仕様）:
+            </span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-1 text-[10px] font-mono">
+              <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
+                <span className="text-slate-500 block text-[9px]">1. name</span>
+                <span className="text-indigo-300 font-bold">名前</span>
+              </div>
+              <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
+                <span className="text-slate-500 block text-[9px]">2. duration</span>
+                <span className="text-emerald-300 font-bold">{config.duration}ms</span>
+              </div>
+              <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
+                <span className="text-slate-500 block text-[9px]">3. timing</span>
+                <span className="text-amber-300 font-bold">{config.timingFunction}</span>
+              </div>
+              <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
+                <span className="text-slate-500 block text-[9px]">4. delay</span>
+                <span className="text-sky-300 font-bold">{config.delay}ms</span>
+              </div>
+              <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
+                <span className="text-slate-500 block text-[9px]">5. count</span>
+                <span className="text-purple-300 font-bold">{config.iterationCount}</span>
+              </div>
+              <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
+                <span className="text-slate-500 block text-[9px]">6. direction</span>
+                <span className="text-rose-300 font-bold">{config.direction}</span>
+              </div>
+              <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
+                <span className="text-slate-500 block text-[9px]">7. fill-mode</span>
+                <span className="text-teal-300 font-bold">{config.fillMode}</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
