@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { MotionConfig } from '../../types';
-import { generateNotificationCss } from '../../utils/motionCssGenerator';
-import { Copy, Check, Code2, Sparkles, FileCode2 } from 'lucide-react';
+import { generateNotificationCss, getEnterKeyframeName } from '../../utils/motionCssGenerator';
+import { Copy, Check, Code2, Sparkles, FileCode2, HelpCircle } from 'lucide-react';
 
 interface MotionCodeViewerProps {
   config: MotionConfig;
@@ -12,6 +12,7 @@ export const MotionCodeViewer: React.FC<MotionCodeViewerProps> = ({ config }) =>
   const [copied, setCopied] = useState(false);
 
   const generatedCss = generateNotificationCss(config, format);
+  const currentKeyframeName = getEnterKeyframeName(config.preset);
 
   const handleCopy = async () => {
     try {
@@ -101,6 +102,21 @@ export const MotionCodeViewer: React.FC<MotionCodeViewerProps> = ({ config }) =>
         </div>
       </div>
 
+      {/* コード表示直前のフォーマット説明バー */}
+      <div className="p-3 bg-slate-900/90 rounded-xl border border-slate-800/80 flex items-start gap-2.5 text-xs text-slate-300">
+        <HelpCircle className="w-4 h-4 text-indigo-400 flex-shrink-0 mt-0.5" />
+        <div className="space-y-0.5">
+          <span className="font-bold text-indigo-300">
+            {format === 'split' ? '個別プロパティ形式：' : '一括ショートハンド：'}
+          </span>
+          <p className="text-slate-300 leading-relaxed text-[11px]">
+            {format === 'split'
+              ? 'animation-nameやanimation-durationなどを、項目ごとに分けて書く方法です。各値の役割を確認しやすく、学習や修正に向いています。'
+              : '複数のanimation関連プロパティを、animation:の1行にまとめて書く方法です。同じ設定を短く記述できます。'}
+          </p>
+        </div>
+      </div>
+
       {/* コード表示ブロック */}
       <div className="relative">
         <pre className="p-4 sm:p-5 rounded-xl bg-[#090d16] border border-slate-800/90 overflow-x-auto text-xs font-mono text-indigo-200/90 leading-relaxed max-h-[380px]">
@@ -118,30 +134,38 @@ export const MotionCodeViewer: React.FC<MotionCodeViewerProps> = ({ config }) =>
 
       {/* 学習ヒント補足＆対応関係マップ */}
       <div className="space-y-2">
-        <div className="p-3.5 bg-slate-900/70 rounded-xl border border-slate-800 text-[11px] text-slate-300 space-y-2">
+        <div className="p-3.5 bg-slate-900/70 rounded-xl border border-slate-800 text-[11px] text-slate-300 space-y-2.5">
           <div className="flex items-start gap-2">
             <FileCode2 className="w-4 h-4 text-indigo-400 flex-shrink-0 mt-0.5" />
             <div>
               <span className="font-bold text-white">
-                {format === 'split' ? '【個別プロパティ形式】' : '【一括ショートハンド形式】'}
+                {format === 'split' ? '【個別プロパティ形式の特徴】' : '【一括ショートハンドの特徴】'}
               </span>
               <p className="text-slate-300 mt-0.5 leading-relaxed">
                 {format === 'split'
-                  ? 'animation-name、animation-duration などを1行ずつ書く形式です。各値がどの役割を持つかが明確で、学習時やデバッグ、チームでのコードレビューで特定の値だけを変更するのに最も適しています。'
-                  : 'animation 1行に複数の値を決められた順序でまとめて書く形式です。仕組みを理解した後の日常開発でCSSをすっきり保ちたい場合に向いています。'}
+                  ? '各行でプロパティが明示されるため、コードレビューや保守で特定のdurationやtiming-functionのみを変更する際に誤認が起きにくくなります。'
+                  : 'CSSの記述量を抑えてスッキリまとめられます。順序のルールを把握しておくことで、短縮されたCSSもスムーズに読めるようになります。'}
               </p>
             </div>
           </div>
 
           {/* ショートハンドの順序対応関係（Mapping Table） */}
-          <div className="pt-2 border-t border-slate-800">
-            <span className="text-[10px] font-mono font-bold text-indigo-300 block mb-1.5 uppercase tracking-wider">
-              animation ショートハンドの記述順序（標準仕様）:
-            </span>
+          <div className="pt-2 border-t border-slate-800 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <span className="text-[10px] font-mono font-bold text-indigo-300 uppercase tracking-wider">
+                このアプリで採用しているショートハンドの記述順:
+              </span>
+              <span className="text-[10px] text-slate-400 font-mono">
+                ※ 時間は 1番目 = duration, 2番目 = delay
+              </span>
+            </div>
+
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-1 text-[10px] font-mono">
               <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
                 <span className="text-slate-500 block text-[9px]">1. name</span>
-                <span className="text-indigo-300 font-bold">名前</span>
+                <span className="text-indigo-300 font-bold truncate block" title={currentKeyframeName}>
+                  {currentKeyframeName}
+                </span>
               </div>
               <div className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
                 <span className="text-slate-500 block text-[9px]">2. duration</span>
@@ -168,6 +192,10 @@ export const MotionCodeViewer: React.FC<MotionCodeViewerProps> = ({ config }) =>
                 <span className="text-teal-300 font-bold">{config.fillMode}</span>
               </div>
             </div>
+
+            <p className="text-[10px] text-slate-400 leading-snug pt-1">
+              ※ animationショートハンドは値の順序が完全に固定されているわけではありませんが、時間を表す値は「1つ目の時間がanimation-duration」「2つ目の時間がanimation-delay」として解釈されます。また、animation-nameにCSS全体で意味を持つキーワードと同じ名前を使うと解釈が分かりにくくなる場合があります。
+            </p>
           </div>
         </div>
       </div>

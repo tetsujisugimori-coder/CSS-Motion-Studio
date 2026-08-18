@@ -91,19 +91,23 @@ export interface AccentColorDefinition {
 export interface DrawerConfig {
   duration: number; // ms (150 - 600)
   timingFunction: TimingFunction;
-  drawerWidth: number; // px (260 - 400)
-  theme: ThemeType;
-  accentColor: AccentColor;
+  width: number; // px (260 - 400)
 }
+
+// Popover の起点
+export type PopoverTransformOrigin =
+  | 'top left'
+  | 'top center'
+  | 'top right'
+  | 'center';
 
 // Popover 用の設定型
 export interface PopoverConfig {
   duration: number; // ms (100 - 450)
   timingFunction: TimingFunction;
-  initialScale: number; // (0.75 - 0.98)
+  initialScale: number; // (0.8 - 0.98)
   initialOpacity: number; // (0 - 0.6)
-  theme: ThemeType;
-  accentColor: AccentColor;
+  transformOrigin: PopoverTransformOrigin;
 }
 
 // やりすぎ設定（Excessive Motion）定義型

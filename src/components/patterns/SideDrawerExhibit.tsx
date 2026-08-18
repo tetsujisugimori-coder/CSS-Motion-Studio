@@ -11,11 +11,26 @@ import {
   Layers,
   HelpCircle,
   FileCode2,
+  Sparkles,
 } from 'lucide-react';
 
 interface SideDrawerExhibitProps {
   reducedMotion: boolean;
 }
+
+interface TimingOptionDetail {
+  id: TimingFunction;
+  name: string;
+  desc: string;
+}
+
+const TIMING_OPTIONS: TimingOptionDetail[] = [
+  { id: 'ease-out', name: 'ease-out', desc: '速く始まり、ゆっくり止まる' },
+  { id: 'ease-in-out', name: 'ease-in-out', desc: 'ゆっくり始まり、ゆっくり止まる' },
+  { id: 'ease-in', name: 'ease-in', desc: 'ゆっくり始まり、終盤で速くなる' },
+  { id: 'ease', name: 'ease', desc: '自然に加速して、ゆっくり止まる' },
+  { id: 'linear', name: 'linear', desc: '最初から最後まで一定速度' },
+];
 
 export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMotion }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -25,7 +40,32 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
     width: 320,
   });
   const [copied, setCopied] = useState(false);
+  const [motionSkippedNotice, setMotionSkippedNotice] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
+
+  // 自動再生およびタイマー管理用 Ref
+  const rafId1Ref = useRef<number | null>(null);
+  const rafId2Ref = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const cleanupTimers = () => {
+    if (rafId1Ref.current !== null) {
+      window.cancelAnimationFrame(rafId1Ref.current);
+      rafId1Ref.current = null;
+    }
+    if (rafId2Ref.current !== null) {
+      window.cancelAnimationFrame(rafId2Ref.current);
+      rafId2Ref.current = null;
+    }
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+      noticeTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => cleanupTimers();
+  }, []);
 
   // Escapeキーで閉じる
   useEffect(() => {
@@ -38,7 +78,28 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
-  const timingOptions: TimingFunction[] = ['ease-out', 'ease-in-out', 'ease-in', 'ease', 'linear'];
+  // イージング選択時の処理（自動再生）
+  const handleTimingChange = (newTiming: TimingFunction) => {
+    setConfig((prev) => ({ ...prev, timingFunction: newTiming }));
+    cleanupTimers();
+
+    if (reducedMotion) {
+      setMotionSkippedNotice(true);
+      noticeTimerRef.current = window.setTimeout(() => {
+        setMotionSkippedNotice(false);
+      }, 3500);
+      return;
+    }
+
+    setMotionSkippedNotice(false);
+    // 確実に Closed -> Open のトランジションを発生させる
+    setIsOpen(false);
+    rafId1Ref.current = window.requestAnimationFrame(() => {
+      rafId2Ref.current = window.requestAnimationFrame(() => {
+        setIsOpen(true);
+      });
+    });
+  };
 
   // 生成される CSS
   const generatedDrawerCss = `/* Side Drawer Container */
@@ -134,9 +195,12 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
             </div>
           </div>
 
-          <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1.5">
-            <Info className="w-3.5 h-3.5 text-sky-400" />
-            <span>状態: {isOpen ? 'OPEN (translateX: 0)' : 'CLOSED (translateX: 100%)'}</span>
+          <div className="text-[11px] text-slate-500 font-mono flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <Info className="w-3.5 h-3.5 text-sky-400" />
+              <span>状態: {isOpen ? 'OPEN (translateX: 0)' : 'CLOSED (translateX: 100%)'}</span>
+            </div>
+            <span className="text-slate-500">イージング: {config.timingFunction}</span>
           </div>
 
           {/* ドロワーの背景暗転 (Backdrop) */}
@@ -210,7 +274,7 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
 
         {/* 右: コントロール & 学習ノート */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3">
+          <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-3.5">
             <AccessibleSlider
               id="drawer-duration-slider"
               label="遷移時間 (transition-duration)"
@@ -234,25 +298,66 @@ export const SideDrawerExhibit: React.FC<SideDrawerExhibitProps> = ({ reducedMot
               onChange={(val) => setConfig((prev) => ({ ...prev, width: val }))}
             />
 
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1.5">
-                イージング (timing-function)
+            {/* イージング選択エリア */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-white block">
+                動きの加速・減速（イージング / timing-function）
               </label>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                {timingOptions.map((tf) => (
-                  <button
-                    key={tf}
-                    type="button"
-                    onClick={() => setConfig((prev) => ({ ...prev, timingFunction: tf }))}
-                    className={`py-1 text-[10px] font-mono rounded border transition-all cursor-pointer ${
-                      config.timingFunction === tf
-                        ? 'bg-sky-600 border-sky-500 text-white font-bold'
-                        : 'bg-slate-800/40 border-slate-700/60 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {tf}
-                  </button>
-                ))}
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                イージングは、動き始めから止まるまでの速度変化を決めます。同じ移動時間でも、加速・減速の仕方によって印象が変わります。
+              </p>
+
+              {/* prefers-reduced-motion 時のスキップ通知 */}
+              {motionSkippedNotice && (
+                <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-center gap-1.5">
+                  <Info className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>動きを減らす設定が有効なため、自動プレビューを省略しました</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                {TIMING_OPTIONS.map((tf) => {
+                  const isSelected = config.timingFunction === tf.id;
+                  return (
+                    <button
+                      key={tf.id}
+                      type="button"
+                      onClick={() => handleTimingChange(tf.id)}
+                      className={`p-2 rounded-lg border text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${
+                        isSelected
+                          ? 'bg-sky-600/20 border-sky-500 ring-1 ring-sky-400 text-white shadow-sm'
+                          : 'bg-slate-800/40 border-slate-700/60 hover:bg-slate-800 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className="font-mono text-xs font-bold text-sky-300">
+                          {tf.name}
+                        </span>
+                        {isSelected && (
+                          <span className="text-[9px] font-sans px-1.5 py-0.2 rounded bg-sky-500 text-white font-semibold">
+                            選択中
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-slate-300 leading-snug">
+                        {tf.desc}
+                      </span>
+                      {/* 速度変化の簡易バープレビュー */}
+                      <div className="h-1 w-full bg-slate-950/80 rounded-full overflow-hidden relative">
+                        <div
+                          className="h-full w-2 rounded-full bg-sky-400"
+                          style={{
+                            animationName: 'easingDotSample',
+                            animationDuration: '1.8s',
+                            animationTimingFunction: tf.id,
+                            animationIterationCount: 'infinite',
+                            animationDirection: 'alternate',
+                          }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

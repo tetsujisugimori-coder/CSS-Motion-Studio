@@ -9,6 +9,15 @@
       width: 0%;
     }
   }
+
+  @keyframes easingDotSample {
+    0% {
+      transform: translateX(0);
+    }
+    100% {
+      transform: translateX(calc(100% - 8px));
+    }
+  }
 }
 
 /* Custom Scrollbar Styling */

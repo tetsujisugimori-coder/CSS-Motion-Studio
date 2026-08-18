@@ -324,7 +324,7 @@ export const EXCESSIVE_MOTION_EXAMPLES: import('../types').ExcessiveMotionItem[]
     whyBad:
       '通知は即時フィードバックが命です。出現に1秒以上かかるとユーザーの視線と作業を中断させ、もたつきを感じさせます。',
     configOverrides: {
-      duration: 1200,
+      duration: 1500,
       timingFunction: 'linear',
     },
   },
@@ -338,7 +338,7 @@ export const EXCESSIVE_MOTION_EXAMPLES: import('../types').ExcessiveMotionItem[]
       '大きな跳躍や遠くからの長距離スライドは、ユーザーの視界全体を揺らして強い認知負荷を与えます。微細な16〜30pxの移動で十分です。',
     configOverrides: {
       translateY: 60,
-      translateX: 100,
+      translateX: 120,
       initialScale: 0.5,
     },
   },
