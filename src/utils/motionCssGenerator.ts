@@ -340,3 +340,163 @@ ${allKeyframes}
   }
 }`;
 }
+
+/**
+ * direction から開始側キーフレーム（0% または 100%）を判定
+ */
+export function getAnimationStartKeyframe(direction: MotionConfig['direction']): '0%' | '100%' {
+  return direction === 'reverse' ? '100%' : '0%';
+}
+
+/**
+ * direction と iterationCount から最終到達キーフレーム（0%、100%、または none (infinite)）を判定
+ */
+export function getAnimationEndKeyframe(
+  direction: MotionConfig['direction'],
+  iterationCount: MotionConfig['iterationCount']
+): '0%' | '100%' | 'none (infinite)' {
+  if (iterationCount === 'infinite') {
+    return 'none (infinite)';
+  }
+
+  const count = parseInt(iterationCount, 10) || 1;
+
+  if (direction === 'normal') {
+    return '100%';
+  }
+
+  if (direction === 'reverse') {
+    return '0%';
+  }
+
+  // alternate
+  // 1回: 0% -> 100%
+  // 2回: 0% -> 100% -> 0%
+  // 3回: 0% -> 100% -> 0% -> 100%
+  return count % 2 === 1 ? '100%' : '0%';
+}
+
+/**
+ * 現在の高度なアニメーション組み合わせ（反復・方向・fill-mode・遅延）の解説文を自動生成
+ */
+export function describeAdvancedAnimationCombination(
+  config: Pick<MotionConfig, 'iterationCount' | 'direction' | 'fillMode' | 'delay'>
+): string {
+  const { iterationCount, direction, fillMode, delay } = config;
+
+  if (iterationCount === 'infinite') {
+    const dirText =
+      direction === 'normal'
+        ? '順方向（0%→100%）'
+        : direction === 'reverse'
+        ? '逆方向（100%→0%）'
+        : '往復反転（0%⇄100%）';
+    const delayText =
+      delay > 0
+        ? `開始遅延（${delay}ms）${fillMode === 'backwards' || fillMode === 'both' ? '中は開始側キーフレームを適用し、' : 'を経て'}`
+        : '';
+    return `${delayText}${dirText}で停止するまで反復再生します。無限ループのため終了後の保持状態は発生しません。`;
+  }
+
+  const count = parseInt(iterationCount, 10) || 1;
+  const startSide = getAnimationStartKeyframe(direction);
+  const endSide = getAnimationEndKeyframe(direction, iterationCount);
+
+  // 再生プロセスの説明
+  let processText = '';
+  if (direction === 'normal') {
+    processText = `${startSide}から${endSide}へ${count === 1 ? '1回' : `${count}回`}再生し`;
+  } else if (direction === 'reverse') {
+    processText = `${startSide}から${endSide}へ逆方向に${count === 1 ? '1回' : `${count}回`}再生し`;
+  } else {
+    // alternate
+    if (count === 1) {
+      processText = '0%から100%へ1回再生（1回のためnormalと同等）し';
+    } else if (count === 2) {
+      processText = '順方向の後に逆方向を再生（0%→100%→0%）し';
+    } else if (count === 3) {
+      processText = '順→逆→順の3回を再生（0%→100%→0%→100%）し';
+    } else {
+      processText = `往復反転で${count}回再生（最終到達: ${endSide}）し`;
+    }
+  }
+
+  // 終了後（fill-mode）の説明
+  let endResultText = '';
+  if (fillMode === 'forwards') {
+    endResultText = `終了後は到達した${endSide}側を保持します。`;
+  } else if (fillMode === 'none') {
+    endResultText = '終了後は通常CSS（アニメーション外の指定値）へ戻ります。';
+  } else if (fillMode === 'backwards') {
+    endResultText = '終了後は通常CSSへ戻ります。';
+  } else if (fillMode === 'both') {
+    endResultText = `終了後は到達した${endSide}側を保持します。`;
+  }
+
+  // 開始遅延（delay）と backwards/both の影響
+  let delayPrefix = '';
+  if (delay > 0) {
+    if (fillMode === 'backwards' || fillMode === 'both') {
+      delayPrefix = `開始遅延（${delay}ms）中は開始側（${startSide}）のスタイルを適用し、`;
+    } else {
+      delayPrefix = `開始遅延（${delay}ms）を経て、`;
+    }
+  }
+
+  return `${delayPrefix}${processText}、${endResultText}`;
+}
+
+/**
+ * 現在の組み合わせで注意・解説すべきポイント一覧を取得
+ */
+export function getAdvancedCombinationNotices(
+  config: Pick<MotionConfig, 'iterationCount' | 'direction' | 'fillMode' | 'delay'>
+): { id: string; type: 'info' | 'warning'; title: string; message: string }[] {
+  const notices: { id: string; type: 'info' | 'warning'; title: string; message: string }[] = [];
+
+  // alternate + 1回
+  if (config.direction === 'alternate' && config.iterationCount === '1') {
+    notices.push({
+      id: 'alternate-once',
+      type: 'info',
+      title: 'alternate × 1回',
+      message:
+        'alternateは反復ごとに方向を切り替えます。1回だけではnormalと同じ動きです。往復を確認するには2回以上を選択してください。',
+    });
+  }
+
+  // reverse
+  if (config.direction === 'reverse') {
+    notices.push({
+      id: 'reverse-enter',
+      type: 'info',
+      title: 'reverse（逆再生）の仕組み',
+      message:
+        '出現用キーフレームを逆向きに再生するため、表示状態から透明・移動状態へ向かいます。これはExit用キーフレームへ切り替わるのではなく、Enter用キーフレームを逆再生した結果です。',
+    });
+  }
+
+  // delay = 0ms かつ backwards/both
+  if (config.delay === 0 && (config.fillMode === 'backwards' || config.fillMode === 'both')) {
+    notices.push({
+      id: 'delay-zero-backwards',
+      type: 'info',
+      title: '開始遅延が0ms',
+      message:
+        '開始遅延が0msのため、backwardsによる遅延中のスタイルを目視できません。開始遅延を500ms以上にすると確認しやすくなります。',
+    });
+  }
+
+  // fill-mode: none の補足
+  if (config.fillMode === 'none') {
+    notices.push({
+      id: 'fill-mode-none-rule',
+      type: 'info',
+      title: 'fill-mode: none の挙動',
+      message:
+        'fill-mode: noneでは、アニメーション終了後に0%へ戻るのではなく、アニメーション外で指定された通常のCSSへ戻ります。',
+    });
+  }
+
+  return notices;
+}

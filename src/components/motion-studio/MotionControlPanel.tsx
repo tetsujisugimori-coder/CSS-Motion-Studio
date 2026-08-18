@@ -23,6 +23,7 @@ import {
 import { AccessibleSlider } from '../common/AccessibleSlider';
 import { HelpTooltip } from '../common/HelpTooltip';
 import { AiMotionAssistant } from './AiMotionAssistant';
+import { AdvancedAnimationPreview } from './AdvancedAnimationPreview';
 import {
   Sliders,
   Sparkles,
@@ -53,6 +54,7 @@ interface MotionControlPanelProps {
   onSelectPreset: (presetId: MotionPresetId) => void;
   onActivePropertyChange?: (info: { title: string; target: string; tip: string } | null) => void;
   onRequestExitPreview?: () => void;
+  reducedMotion?: boolean;
 }
 
 export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
@@ -61,6 +63,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
   onSelectPreset,
   onActivePropertyChange,
   onRequestExitPreview,
+  reducedMotion = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'lifecycle' | 'visual' | 'advanced' | 'excessive' | 'ai'>('lifecycle');
   const [activeExcessiveId, setActiveExcessiveId] = useState<string | null>(null);
@@ -131,10 +134,10 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
   ];
 
   const fillModeOptions: { value: AnimationFillMode; label: string; desc: string; isCaution?: boolean }[] = [
-    { value: 'forwards', label: 'forwards', desc: '終了時の100%状態を維持（推奨）' },
-    { value: 'none', label: 'none', desc: '終了後に開始前状態へ戻る', isCaution: true },
-    { value: 'backwards', label: 'backwards', desc: '開始遅延中に0%状態を適用' },
-    { value: 'both', label: 'both', desc: '前後両方のスタイルを適用' },
+    { value: 'forwards', label: 'forwards', desc: '終了後に到達キーフレームを保持（UI標準推奨）' },
+    { value: 'none', label: 'none', desc: '終了後はアニメーション外の通常CSSへ復帰', isCaution: true },
+    { value: 'backwards', label: 'backwards', desc: '開始遅延中に開始側キーフレームを適用' },
+    { value: 'both', label: 'both', desc: '遅延中の開始側適用 ＋ 終了後の到達側保持' },
   ];
 
   const holdDurationOptions: { value: number; label: string; desc: string }[] = [
@@ -734,16 +737,24 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
         </div>
       )}
 
-      {/* タブ 3: 詳細CSSプロパティ（iteration, direction, fill-mode） */}
+      {/* タブ 3: 詳細CSSプロパティ（iteration, direction, fill-mode, delay） */}
       {activeTab === 'advanced' && (
         <div className="space-y-5">
+          {/* 独立したリアルタイムCSS実験プレビュー */}
+          <AdvancedAnimationPreview
+            config={config}
+            onConfigChange={onConfigChange}
+            reducedMotion={reducedMotion}
+          />
+
+          {/* 高度なパラメータ操作群 */}
           <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <h4 className="text-xs font-bold text-white flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-indigo-400" />
-                <span>高度なアニメーションプロパティ制御</span>
+                <span>高度なアニメーションプロパティ調整</span>
               </h4>
-              <span className="text-[10px] text-slate-400 font-mono">Advanced Specs</span>
+              <span className="text-[10px] text-slate-400 font-mono">Parameters</span>
             </div>
 
             {/* iterationCount */}
@@ -777,7 +788,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
                 <div className="mt-2 p-2 rounded bg-amber-950/60 border border-amber-600/50 text-[11px] text-amber-200 flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                   <span>
-                    <strong>[実験用・通常非推奨]:</strong> 通知が永久に点滅・移動し続けるため、ローディングスピナー等を除き通常UI通知では非推奨です。
+                    <strong>[実験用・通常UI非推奨]:</strong> 通知が永久に点滅・移動し続けるため、ローディングスピナー等を除き通常UI通知では非推奨です。
                   </span>
                 </div>
               )}
@@ -812,7 +823,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
                 <div className="mt-2 p-2 rounded bg-amber-950/60 border border-amber-600/50 text-[11px] text-amber-200 flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                   <span>
-                    <strong>[実験用]:</strong> 出現キーフレームが100%から0%へ逆再生され、最初から画面に居て消え去るような動きになります。
+                    <strong>[実験用]:</strong> 出現キーフレーム（Enter）が100%から0%へ逆向きに再生されます。これはExitキーフレームへ切り替わるのではなく、Enter用キーフレームを逆再生している点にご注意ください。
                   </span>
                 </div>
               )}
@@ -847,7 +858,7 @@ export const MotionControlPanel: React.FC<MotionControlPanelProps> = ({
                 <div className="mt-2 p-2 rounded bg-amber-950/60 border border-amber-600/50 text-[11px] text-amber-200 flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
                   <span>
-                    <strong>[通常非推奨]:</strong> アニメーション終了後に初期CSS（透明度0など）へ戻ってしまうため、通知がチラついて消える原因になります。<code>forwards</code> を強く推奨します。
+                    <strong>[通常UI非推奨]:</strong> アニメーション終了後に要素本来の通常CSSへ復帰するため、通知が突然初期位置や透明状態へ戻り、チラついて消える原因になります。通常のUIでは <code>forwards</code> を推奨します。
                   </span>
                 </div>
               )}

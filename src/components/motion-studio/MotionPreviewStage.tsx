@@ -226,9 +226,6 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
     config.duration,
     config.delay,
     config.timingFunction,
-    config.iterationCount,
-    config.direction,
-    config.fillMode,
     config.translateY,
     config.initialScale,
     config.translateX,
@@ -629,10 +626,10 @@ export const MotionPreviewStage: React.FC<MotionPreviewStageProps> = ({
           </div>
 
           {/* 右上付近に現れる通知カード本体 */}
-          <div className="absolute top-24 right-5 z-20 max-w-[calc(100%-2.5rem)] sm:max-w-sm w-full">
+          <div className="absolute top-24 right-5 z-20 max-w-[calc(100%-2.5rem)] sm:max-w-sm w-full space-y-2">
             {lifecycle !== 'dismissed' ? (
               <div
-                key={`${cycleKey}-${lifecycle}`}
+                key={cycleKey}
                 id="live-notification-card"
                 className="relative transition-shadow duration-200"
                 style={{

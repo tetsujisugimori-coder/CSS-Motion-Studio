@@ -96,6 +96,7 @@ export const MotionStudio: React.FC<MotionStudioProps> = ({ reducedMotion }) => 
             onSelectPreset={handleSelectPreset}
             onActivePropertyChange={setActivePropertyTip}
             onRequestExitPreview={handleRequestExitPreview}
+            reducedMotion={reducedMotion}
           />
         </div>
       </div>
